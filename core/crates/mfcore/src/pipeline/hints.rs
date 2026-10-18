@@ -135,6 +135,9 @@ pub fn collect(info: &MediaInfo, page_hints: &[Track], duration_ms: Option<u64>)
     // Most valid entries wins; ties go to the more trusted source.
     let mut tracklist =
         lists.into_iter().max_by(|a, b| a.entries.len().cmp(&b.entries.len()).then_with(|| b.source.cmp(&a.source)));
+    if let Some(list) = tracklist.as_mut() {
+        strip_label_column(&mut list.entries);
+    }
     // Titles without artists (a live set, an album): the performer from the media title.
     if let Some(list) = tracklist.as_mut() {
         let bare = list.entries.iter().filter(|e| e.artist.is_empty() && !e.is_id).count();
@@ -210,6 +213,62 @@ pub fn is_artist_channel(uploader: &str, artist: &str) -> bool {
         })
 }
 
+/// Lists copied from tracklist sites end each title with the record label in
+/// capitals ("Body VIRGIN", "Change UNRELEASED RECORDS", "Pjanoo (ID Remix)
+/// PRYDA / DATA REC."). When most entries do, the labels are removed; a title
+/// in capitals throughout loses only a label seen elsewhere in the list.
+fn strip_label_column(entries: &mut [TrackHint]) {
+    let named: Vec<usize> =
+        (0..entries.len()).filter(|&k| !entries[k].is_id && !entries[k].artist.is_empty()).collect();
+    let tails: Vec<Option<usize>> = entries.iter().map(|e| label_tail(&e.title)).collect();
+    let with_tail = named.iter().filter(|&&k| tails[k].is_some()).count();
+    if named.len() < MIN_ENTRIES || with_tail * 2 <= named.len() {
+        return;
+    }
+    let mut labels: Vec<String> = Vec::new();
+    for &k in &named {
+        if let Some(at) = tails[k] {
+            labels.push(entries[k].title[at..].trim().to_string());
+            entries[k].title = entries[k].title[..at].trim_end().to_string();
+        }
+    }
+    for &k in &named {
+        if tails[k].is_some() {
+            continue;
+        }
+        let title = &entries[k].title;
+        if let Some(label) =
+            labels.iter().filter(|l| title.len() > l.len() + 1 && title.ends_with(l.as_str())).max_by_key(|l| l.len())
+        {
+            let cut = title.len() - label.len();
+            entries[k].title = title[..cut].trim_end().to_string();
+        }
+    }
+}
+
+/// Byte offset where a trailing run of capitalised words (a record label)
+/// starts, when the title before it has lowercase letters or ends a bracket.
+fn label_tail(title: &str) -> Option<usize> {
+    let caps_word = |w: &str| {
+        let letters: Vec<char> = w.chars().filter(|c| c.is_alphabetic()).collect();
+        (letters.is_empty() && w.chars().all(|c| "&/+-|".contains(c)))
+            || (!letters.is_empty()
+                && letters.iter().all(|c| c.is_uppercase())
+                && w.chars().all(|c| c.is_alphanumeric() || "&'.()/-!:".contains(c)))
+    };
+    let mut start = None;
+    let mut letters = 0;
+    for (at, word) in title.split_whitespace().map(|w| (w.as_ptr() as usize - title.as_ptr() as usize, w)).rev() {
+        if !caps_word(word) {
+            let before_ok = word.chars().any(char::is_lowercase) || word.ends_with([')', ']']);
+            return (before_ok && letters >= 2).then_some(start?);
+        }
+        letters += word.chars().filter(|c| c.is_alphabetic()).count();
+        start = Some(at);
+    }
+    None
+}
+
 /// YouTube names the stretch before a list's first timestamp "<Untitled
 /// Chapter 1>" when that timestamp is not 0:00.
 fn is_placeholder_chapter(title: &str) -> bool {
@@ -278,6 +337,7 @@ static TRACK_NUMBER: LazyLock<Regex> =
 static SEPARATOR: LazyLock<Regex> = LazyLock::new(|| regex(r"\s+[-–—‒~●•·]{1,2}\s+|\s+[-–—]\s*|\s*[–—]\s+"));
 static BRACKET_GROUP: LazyLock<Regex> = LazyLock::new(|| regex(r"[\(\[\{]([^\(\)\[\]\{\}]*)[\)\]\}]"));
 static MASHUP: LazyLock<Regex> = LazyLock::new(|| regex(r"(?i)\s+(?:w/|with\s+/|vs\.?\s+.*\s+-\s+).*$"));
+static COUNTRY_TAG: LazyLock<Regex> = LazyLock::new(|| regex(r"\s*\([A-Z]{2,3}\)"));
 static ARTIST_SPLIT: LazyLock<Regex> =
     LazyLock::new(|| regex(r"(?i)\s*(?:,|&|\band\b|\bfeat\b\.?|\bft\b\.?|\bfeaturing\b|\bvs\b\.?|\bx\b|×|\+|/)\s*"));
 static SECTION_WORDS: LazyLock<Regex> = LazyLock::new(|| {
@@ -802,8 +862,13 @@ fn remixers(title: &str) -> Vec<String> {
 
 /// Any credited artist in common (fuzzy), or one side has no artist.
 pub fn artists_overlap(a: &str, b: &str) -> bool {
+    // Catalogs tell artists of one name apart by country: "BDT (KZ)", "Sama (US)".
     let norm = |s: &str| -> Vec<String> {
-        split_artists(s).iter().map(|x| identity::normalize_artists(x)).filter(|x| !x.is_empty()).collect()
+        split_artists(&COUNTRY_TAG.replace_all(s, ""))
+            .iter()
+            .map(|x| identity::normalize_artists(x))
+            .filter(|x| !x.is_empty())
+            .collect()
     };
     let (xa, xb) = (norm(a), norm(b));
     if xa.is_empty() || xb.is_empty() {

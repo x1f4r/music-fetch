@@ -352,3 +352,59 @@ fn recordings_and_songs() {
     assert_eq!(remixers("Levels (Skrillex Remix)"), vec!["Skrillex"]);
     assert!(remixers("Levels (Remix)").is_empty());
 }
+
+#[test]
+fn country_tags_do_not_separate_artists() {
+    assert!(artists_overlap("BDT (KZ)", "Afrokhin, BDT, SB"));
+    assert!(artists_overlap("Sama (US)", "Sama"));
+    assert!(artists_overlap("Adriatique, Samm (BE) & Jaimes", "Samm"));
+    assert!(!artists_overlap("Sama (US)", "Kygo"));
+    // Only a short capitalised tag is one.
+    assert_eq!(COUNTRY_TAG.replace_all("Abc (Remixed) & Def (UK)", ""), "Abc (Remixed) & Def");
+}
+
+#[test]
+fn record_labels_copied_from_tracklist_sites_are_removed() {
+    let text = "[00:00] Topic ft. A7S - Breaking Me (Topic Afro Mix) VIRGIN\n\
+                [04:19] ID - ID\n\
+                [08:05] Adriatique & Samm (BE) & Jaimes - Back To Life X RECORDINGS\n\
+                [11:43] Topic & Fireboy DML & Nico Santos - Body VIRGIN\n\
+                [32:59] HUGEL & J Balvin - I Adore You VIRGIN / POLYDOR\n\
+                [54:29] Francis Mercier & Barbatuques - Baianá (Boa Noite) HELIX (PAYDAY)\n\
+                [1:10:14] Lazare & ADDAM - Muhuuuuu SPINNIN' DEEP\n\
+                [1:17:47] Eric Prydz - Pjanoo (ID Remix) PRYDA / DATA REC.\n\
+                [1:45:13] CID & Taylr Renee - Fancy $hit CATCH & RELEASE\n\
+                [1:49:46] Sama (US) - EY SPINNIN' DEEP";
+    let info = MediaInfo {
+        title: Some("TOPIC - Live in Bali".into()),
+        duration_ms: Some(7_200_000),
+        comments: vec![comment(text, true, false)],
+        ..MediaInfo::default()
+    };
+    let list = collect(&info, &[], None).tracklist.unwrap();
+    let names: Vec<&str> = list.entries.iter().map(|e| e.title.as_str()).collect();
+    assert_eq!(
+        names,
+        vec![
+            "Breaking Me (Topic Afro Mix)",
+            "ID",
+            "Back To Life",
+            "Body",
+            "I Adore You",
+            "Baianá (Boa Noite)",
+            "Muhuuuuu",
+            "Pjanoo (ID Remix)",
+            "Fancy $hit",
+            "EY"
+        ]
+    );
+    // Capitals in a few titles of an ordinary list stay.
+    let text = "0:00 A - Song One\n3:00 B - Song Two\n6:00 C - Song Three UK\n9:00 D - LOUD SONG\n12:00 E - Fine";
+    let list = parse_tracklist(text, None).unwrap();
+    let mut entries = list.clone();
+    strip_label_column(&mut entries);
+    assert_eq!(
+        entries.iter().map(|e| e.title.as_str()).collect::<Vec<_>>(),
+        vec!["Song One", "Song Two", "Song Three UK", "LOUD SONG", "Fine"]
+    );
+}
