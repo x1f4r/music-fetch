@@ -55,6 +55,9 @@ mf eval mixes tools/eval/mixes/manifest.json --mode both \
   measures the audio path alone; `hinted` is the product default.
 - Reports (Markdown, HTML and JSON with every predicted segment and the decision
   log) are written to `--report-dir`.
+- `mf eval mixes-rescore <manifest> <partial.jsonl>... --report-dir <dir>` scores
+  earlier runs again against corrected ground truth without analysing anything
+  (times to the second).
 
 Run evaluation traffic from a machine other than the one you use the app on, so a
 rate limit never hits your own listening. `run-remote.sh` syncs the source to

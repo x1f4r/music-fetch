@@ -106,6 +106,18 @@ pub struct DraftArgs {
     tools: ToolArgs,
 }
 
+#[derive(Args)]
+pub struct RescoreArgs {
+    /// Manifest with the ground truth to score against.
+    manifest: PathBuf,
+    /// Earlier runs: `partial.jsonl` files (or report JSON lines) of `mf eval mixes`.
+    #[arg(required = true)]
+    runs: Vec<PathBuf>,
+    /// Where the rescored reports go.
+    #[arg(long)]
+    report_dir: PathBuf,
+}
+
 #[derive(Args, Clone)]
 pub struct ToolArgs {
     /// yt-dlp executable.
@@ -366,7 +378,7 @@ fn engine(args: &MixesArgs, paths: &Paths) -> anyhow::Result<Arc<EngineCtx>> {
 }
 
 /// One case run in one mode.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct CaseRun {
     id: String,
     kind: String,
@@ -379,6 +391,7 @@ struct CaseRun {
     uncached: u32,
     wall_s: f64,
     /// Processor time the analysis took (all threads of this process).
+    #[serde(default)]
     cpu_s: f64,
     error: Option<String>,
     metrics: Metrics,
@@ -386,7 +399,7 @@ struct CaseRun {
     log: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct SegmentOut {
     item: u32,
     start: String,
@@ -494,6 +507,75 @@ pub async fn run(args: MixesArgs) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Score earlier runs again against (corrected) ground truth, without
+/// analysing anything: the kept segments are matched anew. Times are kept to
+/// the second; links only count by their presence.
+pub fn rescore(args: RescoreArgs) -> anyhow::Result<()> {
+    let manifest: Manifest = serde_json::from_str(
+        &std::fs::read_to_string(&args.manifest).with_context(|| format!("reading {}", args.manifest.display()))?,
+    )
+    .context("parsing the manifest")?;
+    std::fs::create_dir_all(&args.report_dir)?;
+    let mut runs: Vec<CaseRun> = Vec::new();
+    for path in &args.runs {
+        let text = std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+        for line in text.lines().filter(|l| !l.trim().is_empty()) {
+            let mut run: CaseRun = serde_json::from_str(line).with_context(|| format!("parsing {}", path.display()))?;
+            let Some(case) = manifest.cases.iter().find(|c| c.id == run.id) else { continue };
+            if run.error.is_some() {
+                runs.push(run);
+                continue;
+            }
+            let segments = run.segments.iter().map(segment_in).collect::<anyhow::Result<Vec<_>>>()?;
+            let duration_ms = Some((run.duration_s * 1000.0).round() as u64);
+            let calls_per_hour = run.metrics.calls_per_hour;
+            run.heldout = case.heldout;
+            run.metrics = evaluate(case, &Scored { segments: &segments, duration_ms })?;
+            run.metrics.calls_per_hour = calls_per_hour;
+            runs.push(run);
+        }
+    }
+    write_reports(&args.report_dir, &runs)
+}
+
+/// A kept segment as a model segment, for scoring.
+fn segment_in(s: &SegmentOut) -> anyhow::Result<Segment> {
+    let kind = match s.kind.as_str() {
+        "Track" => SegmentKind::Track,
+        "Speech" => SegmentKind::Speech,
+        "Silence" => SegmentKind::Silence,
+        _ => SegmentKind::Unidentified,
+    };
+    let track = (kind == SegmentKind::Track).then(|| Track {
+        title: s.title.clone(),
+        artist: s.artist.clone(),
+        // Placeholders: scoring only counts whether direct links exist.
+        links: s
+            .links
+            .iter()
+            .map(|_| mfcore::model::ServiceLink {
+                service: mfcore::model::Service::Shazam,
+                url: String::new(),
+                is_search: false,
+            })
+            .collect(),
+        ..Track::default()
+    });
+    Ok(Segment {
+        id: String::new(),
+        item_index: s.item,
+        start_ms: parse_clock(&s.start)?,
+        end_ms: parse_clock(&s.end)?,
+        kind,
+        track,
+        confidence: s.confidence,
+        tier: mfcore::model::Tier::Unknown,
+        evidence: Vec::new(),
+        alternates: Vec::new(),
+        source_url: s.deep_link.then(String::new),
+    })
+}
+
 async fn run_case(
     engine: &Arc<EngineCtx>,
     paths: &Paths,
@@ -562,7 +644,7 @@ async fn run_case(
             out.probes = report.probes;
             out.segments = report.segments.iter().map(segment_out).collect();
             out.log = report.log.clone();
-            out.metrics = match evaluate(case, &report) {
+            out.metrics = match evaluate(case, &Scored::of(&report)) {
                 Ok(m) => m,
                 Err(e) => {
                     out.error = Some(format!("ground truth: {e}"));
@@ -600,7 +682,8 @@ fn process_cpu_s() -> f64 {
 // ---------------------------------------------------------------------------
 // Metrics
 
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Metrics {
     /// Mixes: ground-truth tracks (IDs excluded) and Track segments predicted.
     truth: usize,
@@ -635,7 +718,19 @@ pub struct Metrics {
     start_errors: Vec<(String, f64)>,
 }
 
-fn evaluate(case: &Case, report: &Report) -> anyhow::Result<Metrics> {
+/// What a case is scored on: the segments and the media duration.
+struct Scored<'a> {
+    segments: &'a [Segment],
+    duration_ms: Option<u64>,
+}
+
+impl<'a> Scored<'a> {
+    fn of(report: &'a Report) -> Self {
+        Scored { segments: &report.segments, duration_ms: report.duration_ms }
+    }
+}
+
+fn evaluate(case: &Case, report: &Scored<'_>) -> anyhow::Result<Metrics> {
     match case.kind {
         CaseKind::Mix => evaluate_mix(case, report),
         CaseKind::Single => Ok(evaluate_single(case, report)),
@@ -658,7 +753,7 @@ fn overlap(a: (u64, u64), b: (u64, u64)) -> u64 {
     a.1.min(b.1).saturating_sub(a.0.max(b.0))
 }
 
-fn evaluate_mix(case: &Case, report: &Report) -> anyhow::Result<Metrics> {
+fn evaluate_mix(case: &Case, report: &Scored<'_>) -> anyhow::Result<Metrics> {
     let duration = report.duration_ms.unwrap_or(0);
     let mut truth: Vec<Truth> = Vec::new();
     for (k, t) in case.tracks.iter().enumerate() {
@@ -800,7 +895,7 @@ fn evaluate_mix(case: &Case, report: &Report) -> anyhow::Result<Metrics> {
     Ok(m)
 }
 
-fn evaluate_single(case: &Case, report: &Report) -> Metrics {
+fn evaluate_single(case: &Case, report: &Scored<'_>) -> Metrics {
     let mut m = Metrics::default();
     let Some(expect) = &case.expect else { return m };
     let truth = song_tracks(&expect.artist, &expect.title, &expect.aka);
@@ -825,7 +920,7 @@ fn evaluate_single(case: &Case, report: &Report) -> Metrics {
     m
 }
 
-fn evaluate_playlist(case: &Case, report: &Report) -> Metrics {
+fn evaluate_playlist(case: &Case, report: &Scored<'_>) -> Metrics {
     let mut m = Metrics::default();
     for (index, expect) in case.entries.iter().enumerate() {
         let Some(expect) = expect else { continue };
