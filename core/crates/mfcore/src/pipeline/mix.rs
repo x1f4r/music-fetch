@@ -870,13 +870,32 @@ impl<S: Services> Mix<'_, S> {
             }
             match anchor {
                 Some(a) if hints::same_song(&a.track, &hint_track) => {
-                    // The audio confirms the entry; the recognizer names the exact version.
-                    let mut audio_track = a.track.clone();
-                    if hints::same_version(&audio_track, &track) {
-                        fill_from(&mut audio_track, &track);
-                    }
+                    // The audio confirms the entry; the recognizer names the exact
+                    // version. A remix is built on the original's own recordings,
+                    // so the original answering for a listed remix confirms the
+                    // song, not the version: the list's remix stays.
+                    let listed_remix = hints::is_derivative(&hints::version_key(&hint_track.title))
+                        && hints::version_key(&a.track.title).is_empty();
+                    let chosen = if listed_remix {
+                        self.log(format!(
+                            "hint {} {} – {}: the recognizer names the original ({} – {}); the listed version stays",
+                            clock(start),
+                            entry.artist,
+                            entry.title,
+                            a.track.artist,
+                            a.track.title
+                        ));
+                        piece.alternates.push(a.track.clone());
+                        track.clone()
+                    } else {
+                        let mut audio_track = a.track.clone();
+                        if hints::same_version(&audio_track, &track) {
+                            fill_from(&mut audio_track, &track);
+                        }
+                        audio_track
+                    };
                     piece.kind = SegmentKind::Track;
-                    piece.track = Some(audio_track);
+                    piece.track = Some(chosen);
                     piece.track_start_ms = a.start_est;
                     piece.evidence.push(a.evidence.clone());
                     piece.evidence.push(Evidence {

@@ -635,6 +635,14 @@ fn clean_words(text: &str) -> Vec<String> {
     folded.split_whitespace().map(|w| w.replace('\'', "")).filter(|w| !w.is_empty()).collect()
 }
 
+/// A version key naming a recording made from another one (a remix, rework,
+/// bootleg, flip, dub or VIP), as opposed to a performance (live, acoustic)
+/// or the original.
+pub fn is_derivative(version_key: &str) -> bool {
+    const DERIVED: &[&str] = &["remix", "rework", "bootleg", "flip", "dub", "vip", "mashup"];
+    version_key.split([' ', '|']).any(|w| DERIVED.contains(&w))
+}
+
 /// Same song in the same version (remix vs original are different).
 pub fn same_version(a: &Track, b: &Track) -> bool {
     versions_compatible(&version_key(&a.title), &version_key(&b.title))

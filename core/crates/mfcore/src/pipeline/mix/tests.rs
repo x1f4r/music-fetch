@@ -214,6 +214,41 @@ async fn a_wrong_hint_is_overruled_by_the_audio() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_listed_remix_answered_by_its_original_stays_the_remix() {
+    // The recognizer hears the original's vocals in the remix the list names;
+    // a plain entry answered with a live version takes the recognizer's version.
+    let a = track("A", "First", 130);
+    let original = track("B", "Second", 200);
+    let remix = track("B", "Second (C Remix)", 200);
+    let plain = track("D", "Third", 110);
+    let live = track("D", "Third (Live)", 110);
+    let plays = vec![play(0, 130, &a, 0), play(130, 250, &original, 0), play(250, 360, &live, 0)];
+    let audio = noise(360, 9);
+    let media = TempPcm::new(&audio);
+    let mut services = FakeServices::new(audio, plays).with_preview_of(&a, 40, 30);
+    // Neither listed version is in the catalog: both entries need a probe.
+    services.catalog.retain(|t| t.title == "First");
+    let list =
+        Tracklist { source: HintSource::Description, entries: vec![hint(0, &a), hint(130, &remix), hint(250, &plain)] };
+    let report = analyze(&services, &media.pcm, MixHints { tracklist: Some(list), untimed: Vec::new() }).await;
+    let found = songs(&report.pieces);
+    let titles: Vec<&str> = found.iter().map(|f| f.2.as_str()).collect();
+    assert_eq!(titles, vec!["First", "Second (C Remix)", "Third (Live)"], "{:#?}", report.log);
+    let second = report.pieces.iter().find(|p| p.start_ms == 130_000).unwrap();
+    assert!(second.alternates.iter().any(|t| t.title == "Second"), "{:?}", second.alternates);
+    assert_eq!(second.to_segment(None).tier, crate::model::Tier::Confirmed);
+}
+
+#[test]
+fn derivative_versions() {
+    assert!(hints::is_derivative(&hints::version_key("Relax (DJ Kaktuz Remix)")));
+    assert!(hints::is_derivative(&hints::version_key("Big Love (VIP)")));
+    assert!(!hints::is_derivative(&hints::version_key("Hotel California (Live 1977)")));
+    assert!(!hints::is_derivative(&hints::version_key("Strobe (Club Edit)")));
+    assert!(!hints::is_derivative(&hints::version_key("Title")));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_tracklist_that_stops_matching_is_abandoned() {
     // The first two entries are right; the rest name songs that never play.
     let real: Vec<Track> = (0..5).map(|k| track(&format!("R{k}"), &format!("Real {k}"), 100)).collect();
