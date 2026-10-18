@@ -1,6 +1,7 @@
 //! Reference index and offset voting.
 
 use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
 
 use super::hash::{Landmark, Peak, landmarks};
 
@@ -110,10 +111,34 @@ struct Reference {
     hashes: usize,
 }
 
+/// Hasher for landmark hashes (`u32` keys): a multiply and a shift instead of
+/// SipHash, which dominated searches; deterministic.
+#[derive(Default, Clone, Copy)]
+pub(super) struct LandmarkHasher(u64);
+
+impl Hasher for LandmarkHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.write_u32(b as u32);
+        }
+    }
+
+    fn write_u32(&mut self, n: u32) {
+        let h = (self.0 ^ n as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        self.0 = h ^ (h >> 29);
+    }
+}
+
+pub(super) type Postings = HashMap<u32, Vec<(u32, f32)>, BuildHasherDefault<LandmarkHasher>>;
+
 /// Hash index over a few reference recordings (catalog previews, mix excerpts).
 #[derive(Default)]
 pub struct Index {
-    postings: HashMap<u32, Vec<(u32, f32)>>,
+    postings: Postings,
     references: Vec<Reference>,
 }
 
@@ -150,46 +175,96 @@ impl Index {
     /// Best alignment per reference over all `warps`, best first. References
     /// without any vote are left out.
     pub fn search(&self, query: &[Peak], warps: &[Warp]) -> Vec<Match> {
-        if self.references.is_empty() || query.is_empty() {
+        if self.references.is_empty() || query.is_empty() || warps.is_empty() {
             return Vec::new();
         }
         let query_frames = query.last().map(|p| p.frame + 1).unwrap_or(0) as f32;
-        // Best (score, bucket, warp index, total votes) per reference.
-        let mut best: Vec<Option<(u32, i32, usize, u32)>> = vec![None; self.references.len()];
-        let mut marks: Vec<Landmark> = Vec::new();
-        let mut votes: HashMap<(u32, i32), u32> = HashMap::new();
+        // Votes per (reference, offset bucket) in one table: each reference owns
+        // a run of slots wide enough for every offset this query can produce,
+        // with an empty slot on either side so that neighbouring buckets never
+        // reach into another reference. Common hashes (sustained notes, drum
+        // loops) cast millions of votes per search; a hash map per vote was
+        // the bulk of the mix pipeline's processor time.
+        let longest = warps.iter().map(|w| w.time).fold(1.0f32, f32::max);
+        let below = (query_frames * longest / OFFSET_BUCKET).ceil() as i64 + 2;
+        let mut first_slot = Vec::with_capacity(self.references.len());
+        let mut width = Vec::with_capacity(self.references.len());
+        let mut slots = 0usize;
+        for info in &self.references {
+            let w = below + (info.frames as f32 / OFFSET_BUCKET).ceil() as i64 + 3;
+            first_slot.push(slots + 1);
+            width.push(w);
+            slots += w as usize + 2;
+        }
+        let mut votes = vec![0u32; slots];
+        // First and last query time (reference frames) voting in a slot, valid
+        // where the slot has votes.
+        let mut first_t = vec![0f32; slots];
+        let mut last_t = vec![0f32; slots];
+        let mut touched: Vec<(usize, u32)> = Vec::new();
+        // Best (score, bucket, warp index, total votes, span) per reference.
+        type Best = (u32, i32, usize, u32, (u32, u32));
+        let mut best: Vec<Option<Best>> = vec![None; self.references.len()];
         let mut totals = vec![0u32; self.references.len()];
+        let mut marks: Vec<Landmark> = Vec::new();
         for (w, warp) in warps.iter().enumerate() {
             landmarks(query, warp.time, warp.freq, &mut marks);
-            votes.clear();
             totals.iter_mut().for_each(|t| *t = 0);
             for mark in &marks {
                 let Some(list) = self.postings.get(&mark.hash) else { continue };
                 for &(reference, t) in list {
+                    let r = reference as usize;
                     let bucket = ((t - mark.t) / OFFSET_BUCKET).floor() as i32;
-                    *votes.entry((reference, bucket)).or_default() += 1;
-                    totals[reference as usize] += 1;
+                    let pos = bucket as i64 + below;
+                    if pos < 0 || pos >= width[r] {
+                        continue;
+                    }
+                    let slot = first_slot[r] + pos as usize;
+                    if votes[slot] == 0 {
+                        touched.push((slot, reference));
+                        first_t[slot] = mark.t;
+                        last_t[slot] = mark.t;
+                    } else {
+                        first_t[slot] = first_t[slot].min(mark.t);
+                        last_t[slot] = last_t[slot].max(mark.t);
+                    }
+                    votes[slot] += 1;
+                    totals[r] += 1;
                 }
             }
-            for &(reference, bucket) in votes.keys() {
-                let score = (bucket - 1..=bucket + 1).map(|b| votes.get(&(reference, b)).copied().unwrap_or(0)).sum();
-                let slot = &mut best[reference as usize];
-                if slot.is_none_or(|(s, ..)| score > s) {
-                    *slot = Some((score, bucket, w, totals[reference as usize]));
+            for &(slot, reference) in &touched {
+                let r = reference as usize;
+                let score = votes[slot - 1] + votes[slot] + votes[slot + 1];
+                if best[r].is_some_and(|(s, ..)| score <= s) {
+                    continue;
                 }
+                let mut lo = f32::MAX;
+                let mut hi = f32::MIN;
+                for k in slot - 1..=slot + 1 {
+                    if votes[k] > 0 {
+                        lo = lo.min(first_t[k]);
+                        hi = hi.max(last_t[k]);
+                    }
+                }
+                let span = ((lo / warp.time) as u32, (hi / warp.time).ceil() as u32);
+                let bucket = (slot - first_slot[r]) as i64 - below;
+                best[r] = Some((score, bucket as i32, w, totals[r], span));
             }
+            for &(slot, _) in &touched {
+                votes[slot] = 0;
+            }
+            touched.clear();
         }
 
         let mut out: Vec<Match> = Vec::new();
         for (reference, found) in best.iter().enumerate() {
-            let Some((score, bucket, w, total)) = *found else { continue };
+            let Some((score, bucket, w, total, span)) = *found else { continue };
             let warp = warps[w];
             let info = &self.references[reference];
             // Chance alignment: the other votes spread over every possible offset.
             let offsets = ((info.frames as f32 + query_frames * warp.time) / OFFSET_BUCKET).max(1.0);
             let noise = 3.0 * total.saturating_sub(score) as f32 / offsets;
             let offset_ref = bucket as f32 * OFFSET_BUCKET + OFFSET_BUCKET / 2.0;
-            let span = self.span(query, warp, reference as u32, bucket);
             out.push(Match {
                 reference,
                 score,
@@ -208,30 +283,5 @@ impl Index {
             m.other = scores.iter().enumerate().filter(|(j, _)| *j != i).map(|(_, s)| *s).max().unwrap_or(0);
         }
         out
-    }
-
-    /// First and last query frames of anchors that voted for `bucket` (± 1).
-    fn span(&self, query: &[Peak], warp: Warp, reference: u32, bucket: i32) -> (u32, u32) {
-        let mut marks = Vec::new();
-        landmarks(query, warp.time, warp.freq, &mut marks);
-        let mut lo = f32::MAX;
-        let mut hi = f32::MIN;
-        for mark in &marks {
-            let Some(list) = self.postings.get(&mark.hash) else { continue };
-            for &(r, t) in list {
-                if r != reference {
-                    continue;
-                }
-                let b = ((t - mark.t) / OFFSET_BUCKET).floor() as i32;
-                if (b - bucket).abs() <= 1 {
-                    lo = lo.min(mark.t);
-                    hi = hi.max(mark.t);
-                }
-            }
-        }
-        if lo > hi {
-            return (0, 0);
-        }
-        ((lo / warp.time) as u32, (hi / warp.time).ceil() as u32)
     }
 }
