@@ -388,6 +388,10 @@ struct SegmentOut {
     title: String,
     tier: String,
     confidence: f32,
+    /// Services the track links to directly (search links left out).
+    links: Vec<String>,
+    /// Link into the source at the segment's start.
+    deep_link: bool,
 }
 
 fn segment_out(s: &Segment) -> SegmentOut {
@@ -400,7 +404,16 @@ fn segment_out(s: &Segment) -> SegmentOut {
         title: s.track.as_ref().map(|t| t.title.clone()).unwrap_or_default(),
         tier: format!("{:?}", s.tier),
         confidence: s.confidence,
+        links: direct_links(s),
+        deep_link: s.source_url.is_some(),
     }
+}
+
+fn direct_links(s: &Segment) -> Vec<String> {
+    s.track
+        .as_ref()
+        .map(|t| t.links.iter().filter(|l| !l.is_search).map(|l| format!("{:?}", l.service).to_lowercase()).collect())
+        .unwrap_or_default()
 }
 
 pub async fn run(args: MixesArgs) -> anyhow::Result<()> {
@@ -581,6 +594,10 @@ pub struct Metrics {
     entries_correct_version: usize,
     entries_with_audio: usize,
     calls_per_hour: f64,
+    /// Share of predicted songs with a direct link to a streaming service, and
+    /// with a link into the source at their start.
+    linked: f64,
+    deep_linked: f64,
     /// Ground-truth tracks missed and predictions without a true counterpart.
     missed: Vec<String>,
     false_positives: Vec<String>,
@@ -686,6 +703,8 @@ fn evaluate_mix(case: &Case, report: &Report) -> anyhow::Result<Metrics> {
     }
     m.predicted = counted;
     let ratio = |a: usize, b: usize| if b == 0 { 1.0 } else { a as f64 / b as f64 };
+    m.linked = ratio(predicted.iter().filter(|s| !direct_links(s).is_empty()).count(), predicted.len());
+    m.deep_linked = ratio(predicted.iter().filter(|s| s.source_url.is_some()).count(), predicted.len());
     m.recall = ratio(matched, m.truth);
     m.recall_version = ratio(matched_version, m.truth);
     m.precision = ratio(correct, counted);
@@ -971,19 +990,20 @@ fn mix_table(runs: &[&CaseRun], mode: &str, tag: &str) -> String {
         return String::new();
     }
     let mut out = format!("## Mixes ({mode}{tag})\n\n");
-    out += "| case | min | true | pred | recall | recall (ver.) | precision | precision (ver.) | start err med / p90 (bias) s | splits | merges | calls/h |\n";
-    out += "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n";
+    out += "| case | min | true | pred | recall | recall (ver.) | precision | precision (ver.) | start err med / p90 (bias) s | splits | merges | links | calls | calls/h | wall s |\n";
+    out += "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n";
     let (mut truth, mut matched, mut matched_v, mut pred, mut correct, mut correct_v) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
     let (mut splits, mut merges, mut probes, mut hours) = (0, 0, 0u32, 0.0);
+    let (mut linked, mut wall) = (0.0, 0.0);
     let mut errors = Vec::new();
     for r in &mixes {
         let m = &r.metrics;
         if let Some(e) = &r.error {
-            out += &format!("| {} | | | | error: {e} | | | | | | | |\n", r.id);
+            out += &format!("| {} | | | | error: {e} | | | | | | | | | | |\n", r.id);
             continue;
         }
         out += &format!(
-            "| {} | {:.0} | {} | {} | {:.1} % | {:.1} % | {:.1} % | {:.1} % | {:.1} / {:.1} ({:+.1}) | {} | {} | {:.1} |\n",
+            "| {} | {:.0} | {} | {} | {:.1} % | {:.1} % | {:.1} % | {:.1} % | {:.1} / {:.1} ({:+.1}) | {} | {} | {:.0} % | {} | {:.1} | {:.0} |\n",
             r.id,
             r.duration_s / 60.0,
             m.truth,
@@ -997,9 +1017,14 @@ fn mix_table(runs: &[&CaseRun], mode: &str, tag: &str) -> String {
             m.start_bias_s,
             m.splits,
             m.merges,
-            m.calls_per_hour
+            m.linked * 100.0,
+            r.probes,
+            m.calls_per_hour,
+            r.wall_s
         );
         truth += m.truth as f64;
+        linked += m.linked * m.predicted as f64;
+        wall += r.wall_s;
         matched += m.recall * m.truth as f64;
         matched_v += m.recall_version * m.truth as f64;
         pred += m.predicted as f64;
@@ -1013,7 +1038,7 @@ fn mix_table(runs: &[&CaseRun], mode: &str, tag: &str) -> String {
     }
     errors.sort_by(f64::total_cmp);
     out += &format!(
-        "| **all** | {:.0} | {:.0} | {:.0} | **{:.1} %** | {:.1} % | **{:.1} %** | {:.1} % | **{:.1}** / {:.1} | {} | {} | **{:.1}** |\n\n",
+        "| **all** | {:.0} | {:.0} | {:.0} | **{:.1} %** | {:.1} % | **{:.1} %** | {:.1} % | **{:.1}** / {:.1} | {} | {} | {:.0} % | {} | **{:.1}** | {:.0} |\n\n",
         hours * 60.0,
         truth,
         pred,
@@ -1025,7 +1050,10 @@ fn mix_table(runs: &[&CaseRun], mode: &str, tag: &str) -> String {
         percentile(&errors, 0.9),
         splits,
         merges,
-        probes as f64 / hours.max(1e-9)
+        100.0 * linked / pred.max(1.0),
+        probes,
+        probes as f64 / hours.max(1e-9),
+        wall
     );
     out
 }

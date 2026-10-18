@@ -101,8 +101,9 @@ pub struct AnalyzeOptions {
     pub use_hints: bool,
     /// Keep probes and decoded audio here between runs, keyed by URL.
     pub media_cache: Option<PathBuf>,
-    /// Replay from `media_cache` only: pages and probes are never fetched again
-    /// when a kept probe exists (evaluation replays stay off the sites).
+    /// Replay from `media_cache` only: pages, probes and audio are never
+    /// fetched (evaluation replays stay off the sites); media that is not kept
+    /// fails instead of being downloaded.
     pub offline: bool,
 }
 
@@ -184,6 +185,7 @@ impl<S: Services> Run<'_, S> {
         let cached = cached_resolution(self.options, url);
         let resolved = match cached {
             Some(r) => Ok(r),
+            None if self.options.offline => return Err(not_kept(url)),
             None => links::resolve(&ctx.engine.http, url, ctx.engine.country(), &ctx.cancel).await,
         };
         if let Ok(r) = &resolved {
@@ -389,6 +391,13 @@ pub(crate) async fn probe_media(
     {
         return media::parse_probe(&json);
     }
+    if options.offline {
+        // A replay takes the kept probe without comments rather than none.
+        return match cache_path(options, url, "probe.json").and_then(|p| std::fs::read_to_string(p).ok()) {
+            Some(json) => media::parse_probe(&json),
+            None => Err(not_kept(url)),
+        };
+    }
     let backend = ctx.engine.media.clone().ok_or_else(|| MfError::Platform {
         message: "Links with media need the media download tools, which are not available.".into(),
     })?;
@@ -451,6 +460,11 @@ fn store_resolution(options: &AnalyzeOptions, url: &str, resolution: &Resolution
     }
 }
 
+/// An offline replay asked for media that is not in the media cache.
+fn not_kept(url: &str) -> MfError {
+    MfError::MediaUnavailable { message: format!("{url} is not in the media cache (offline)") }
+}
+
 fn cache_path(options: &AnalyzeOptions, url: &str, what: &str) -> Option<PathBuf> {
     let dir = options.media_cache.as_ref()?;
     let _ = std::fs::create_dir_all(dir);
@@ -471,6 +485,9 @@ pub(crate) async fn fetch_audio(
         && cached.is_file()
     {
         return PcmFile::open(&cached);
+    }
+    if options.offline {
+        return Err(not_kept(url));
     }
     std::fs::create_dir_all(dir)?;
     ctx.emitter.phase(Phase::Downloading, Some(0.0));
