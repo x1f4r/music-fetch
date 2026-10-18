@@ -16,7 +16,7 @@ shows. While tuning, run with `--heldout exclude`; `--heldout only` runs just
 them.
 
 `blind.json` is the blind set: 21 mixes (5 to 57 songs; DJ sets, festival and
-live sets, compilations, playlists, a medley, a radio show; 28 hours) and 6 long
+live sets, compilations, playlists, a medley, a radio show; 28 hours) and 5 long
 single songs that were never run while the pipeline was tuned. Its three mixes
 from `manifest.json` are the held-out ones there. Every case is held out; a case
 looked at while changing the pipeline moves to `manifest.json` (not held out)
