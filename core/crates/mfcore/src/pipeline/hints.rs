@@ -43,13 +43,18 @@ pub struct TrackHint {
     pub is_id: bool,
     /// The line as written, without its timestamp.
     pub raw: String,
+    /// The artist is the performer guessed from the media title (the list
+    /// names titles only): good for display and lookups, not for telling
+    /// songs apart.
+    pub guessed_artist: bool,
 }
 
 impl TrackHint {
     /// Talk rather than a song: "Interview with …", "Episode 1100 (Intro)", "Outro".
     pub fn is_talk(&self) -> bool {
-        const TALK: &[&str] = &["interview", "interviews", "talk", "speech", "announcement", "intro", "outro", "q&a"];
-        let artist = self.artist.to_lowercase();
+        const TALK: &[&str] =
+            &["interview", "interviews", "talk", "speech", "announcement", "intro", "introduction", "outro", "q&a"];
+        let artist = if self.guessed_artist { String::new() } else { self.artist.to_lowercase() };
         if !(artist.is_empty() || artist.contains("episode") || artist.contains("interview")) {
             return false;
         }
@@ -63,6 +68,17 @@ impl TrackHint {
     pub fn to_track(&self) -> Track {
         let artists = split_artists(&self.artist);
         let mut track = Track { title: self.title.clone(), artist: self.artist.clone(), artists, ..Track::default() };
+        identity::refresh_identity(&mut track);
+        track
+    }
+
+    /// The entry as a track to compare recognizer answers with: without a
+    /// guessed artist, so the title alone decides.
+    pub fn matching_track(&self) -> Track {
+        if !self.guessed_artist {
+            return self.to_track();
+        }
+        let mut track = Track { title: self.title.clone(), ..Track::default() };
         identity::refresh_identity(&mut track);
         track
     }
@@ -146,6 +162,7 @@ pub fn collect(info: &MediaInfo, page_hints: &[Track], duration_ms: Option<u64>)
         {
             for entry in list.entries.iter_mut().filter(|e| e.artist.is_empty() && !e.is_id) {
                 entry.artist = artist.clone();
+                entry.guessed_artist = true;
             }
         }
     }
@@ -504,6 +521,7 @@ fn entries_from_timed(lines: &[(u64, String)]) -> Vec<TrackHint> {
             title,
             is_id,
             raw: label.trim().to_string(),
+            guessed_artist: false,
         })
         .collect()
 }

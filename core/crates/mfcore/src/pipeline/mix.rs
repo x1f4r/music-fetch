@@ -805,13 +805,14 @@ impl<S: Services> Mix<'_, S> {
                 self.publish(end);
                 continue;
             }
-            let hint_track = entry.to_track();
+            // Answers are compared with the entry without a guessed artist.
+            let hint_track = entry.matching_track();
             let (track, preview) = match lookup {
                 Some((key, track, preview)) => {
                     self.enriched.entry(key).or_insert_with(|| track.clone());
                     (track, preview)
                 }
-                None => (hint_track.clone(), None),
+                None => (entry.to_track(), None),
             };
             let mut verified = None;
             if let Some(preview) = preview {
@@ -860,7 +861,7 @@ impl<S: Services> Mix<'_, S> {
                     .into_iter()
                     .flatten()
                     .filter_map(|k| entries.get(k))
-                    .any(|n| hints::same_song(&a.track, &n.to_track()))
+                    .any(|n| hints::same_song(&a.track, &n.matching_track()))
             };
             if let Some(first) = anchor.clone().filter(|a| !hints::same_song(&a.track, &hint_track))
                 && end - start > 50_000

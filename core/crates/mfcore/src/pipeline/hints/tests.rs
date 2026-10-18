@@ -53,6 +53,7 @@ fn talk_entries() {
         title: title.into(),
         is_id: false,
         raw: String::new(),
+        guessed_artist: false,
     };
     assert!(h("", "Interview with Argy").is_talk());
     assert!(h("Episode 1100 (Intro)", "A State of Trance").is_talk());
