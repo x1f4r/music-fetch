@@ -98,6 +98,10 @@ pub struct MixesArgs {
 pub struct DraftArgs {
     /// Link to a mix whose description or comments carry a tracklist.
     url: String,
+    /// Read yt-dlp's info JSON (with comments) from this file instead of
+    /// probing the link (offline; e.g. a kept `<key>.probe-comments.json`).
+    #[arg(long)]
+    probe_json: Option<PathBuf>,
     #[command(flatten)]
     tools: ToolArgs,
 }
@@ -372,6 +376,8 @@ struct CaseRun {
     probes: u32,
     uncached: u32,
     wall_s: f64,
+    /// Processor time the analysis took (all threads of this process).
+    cpu_s: f64,
     error: Option<String>,
     metrics: Metrics,
     segments: Vec<SegmentOut>,
@@ -506,6 +512,7 @@ async fn run_case(
         probes: 0,
         uncached: 0,
         wall_s: 0.0,
+        cpu_s: 0.0,
         error: None,
         metrics: Metrics::default(),
         segments: Vec::new(),
@@ -538,11 +545,13 @@ async fn run_case(
         offline: args.offline || args.cached_only,
     };
     let started = Instant::now();
+    let cpu_before = process_cpu_s();
     let result =
         analyze::run_with(&ctx, &services, AnalyzeInput::Url(case.url.clone()), AnalyzeMode::Auto, &options).await;
     ctx.cleanup();
     let _ = engine.store.delete_sessions(std::slice::from_ref(&id));
     out.wall_s = started.elapsed().as_secs_f64();
+    out.cpu_s = process_cpu_s() - cpu_before;
     out.uncached = services.uncached.load(Ordering::Relaxed);
     match result {
         Ok(report) => {
@@ -564,6 +573,26 @@ async fn run_case(
         Err(e) => out.error = Some(e.to_string()),
     }
     out
+}
+
+/// User and system time of this process so far, in seconds.
+#[cfg(unix)]
+fn process_cpu_s() -> f64 {
+    // SAFETY: getrusage only writes the struct it is given.
+    let usage = unsafe {
+        let mut usage = std::mem::zeroed::<libc::rusage>();
+        if libc::getrusage(libc::RUSAGE_SELF, &mut usage) != 0 {
+            return 0.0;
+        }
+        usage
+    };
+    let secs = |t: libc::timeval| t.tv_sec as f64 + t.tv_usec as f64 / 1e6;
+    secs(usage.ru_utime) + secs(usage.ru_stime)
+}
+
+#[cfg(not(unix))]
+fn process_cpu_s() -> f64 {
+    0.0
 }
 
 // ---------------------------------------------------------------------------
@@ -849,8 +878,8 @@ fn summary_line(run: &CaseRun) -> String {
     }
     let m = &run.metrics;
     let calls = format!(
-        "{} probes ({:.0}/h, {} uncached-miss), {:.0} s",
-        run.probes, m.calls_per_hour, run.uncached, run.wall_s
+        "{} probes ({:.0}/h, {} uncached-miss), {:.0} s ({:.0} s cpu)",
+        run.probes, m.calls_per_hour, run.uncached, run.wall_s, run.cpu_s
     );
     match run.kind.as_str() {
         "mix" => format!(
@@ -990,20 +1019,20 @@ fn mix_table(runs: &[&CaseRun], mode: &str, tag: &str) -> String {
         return String::new();
     }
     let mut out = format!("## Mixes ({mode}{tag})\n\n");
-    out += "| case | min | true | pred | recall | recall (ver.) | precision | precision (ver.) | start err med / p90 (bias) s | splits | merges | links | calls | calls/h | wall s |\n";
-    out += "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n";
+    out += "| case | min | true | pred | recall | recall (ver.) | precision | precision (ver.) | start err med / p90 (bias) s | splits | merges | links | calls | calls/h | wall s | cpu s |\n";
+    out += "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n";
     let (mut truth, mut matched, mut matched_v, mut pred, mut correct, mut correct_v) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
     let (mut splits, mut merges, mut probes, mut hours) = (0, 0, 0u32, 0.0);
-    let (mut linked, mut wall) = (0.0, 0.0);
+    let (mut linked, mut wall, mut cpu) = (0.0, 0.0, 0.0);
     let mut errors = Vec::new();
     for r in &mixes {
         let m = &r.metrics;
         if let Some(e) = &r.error {
-            out += &format!("| {} | | | | error: {e} | | | | | | | | | | |\n", r.id);
+            out += &format!("| {} | | | | error: {e} | | | | | | | | | | | |\n", r.id);
             continue;
         }
         out += &format!(
-            "| {} | {:.0} | {} | {} | {:.1} % | {:.1} % | {:.1} % | {:.1} % | {:.1} / {:.1} ({:+.1}) | {} | {} | {:.0} % | {} | {:.1} | {:.0} |\n",
+            "| {} | {:.0} | {} | {} | {:.1} % | {:.1} % | {:.1} % | {:.1} % | {:.1} / {:.1} ({:+.1}) | {} | {} | {:.0} % | {} | {:.1} | {:.0} | {:.0} |\n",
             r.id,
             r.duration_s / 60.0,
             m.truth,
@@ -1020,11 +1049,13 @@ fn mix_table(runs: &[&CaseRun], mode: &str, tag: &str) -> String {
             m.linked * 100.0,
             r.probes,
             m.calls_per_hour,
-            r.wall_s
+            r.wall_s,
+            r.cpu_s
         );
         truth += m.truth as f64;
         linked += m.linked * m.predicted as f64;
         wall += r.wall_s;
+        cpu += r.cpu_s;
         matched += m.recall * m.truth as f64;
         matched_v += m.recall_version * m.truth as f64;
         pred += m.predicted as f64;
@@ -1038,7 +1069,7 @@ fn mix_table(runs: &[&CaseRun], mode: &str, tag: &str) -> String {
     }
     errors.sort_by(f64::total_cmp);
     out += &format!(
-        "| **all** | {:.0} | {:.0} | {:.0} | **{:.1} %** | {:.1} % | **{:.1} %** | {:.1} % | **{:.1}** / {:.1} | {} | {} | {:.0} % | {} | **{:.1}** | {:.0} |\n\n",
+        "| **all** | {:.0} | {:.0} | {:.0} | **{:.1} %** | {:.1} % | **{:.1} %** | {:.1} % | **{:.1}** / {:.1} | {} | {} | {:.0} % | {} | **{:.1}** | {:.0} | {:.0} |\n\n",
         hours * 60.0,
         truth,
         pred,
@@ -1053,7 +1084,8 @@ fn mix_table(runs: &[&CaseRun], mode: &str, tag: &str) -> String {
         100.0 * linked / pred.max(1.0),
         probes,
         probes as f64 / hours.max(1e-9),
-        wall
+        wall,
+        cpu
     );
     out
 }
@@ -1171,9 +1203,14 @@ fn clock(ms: u64) -> String {
 
 /// Print a draft `tracks` array for a mix from its published tracklist.
 pub async fn draft(args: DraftArgs) -> anyhow::Result<()> {
-    let backend = YtDlpSubprocess::new(args.tools.config());
-    let url = args.url.clone();
-    let json = tokio::task::spawn_blocking(move || backend.probe(url, true, TaskHandle::detached())).await??;
+    let json = match &args.probe_json {
+        Some(path) => std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?,
+        None => {
+            let backend = YtDlpSubprocess::new(args.tools.config());
+            let url = args.url.clone();
+            tokio::task::spawn_blocking(move || backend.probe(url, true, TaskHandle::detached())).await??
+        }
+    };
     let info = parse_probe(&json)?;
     let hints = hints::collect(&info, &[], None);
     let Some(list) = hints.tracklist else {
