@@ -106,7 +106,12 @@ pub fn collect(info: &MediaInfo, page_hints: &[Track], duration_ms: Option<u64>)
     let duration = duration_ms.or(info.duration_ms);
     let mut lists: Vec<Tracklist> = Vec::new();
     if !info.chapters.is_empty() {
-        let lines: Vec<(u64, String)> = info.chapters.iter().map(|c| (c.start_ms, c.title.clone())).collect();
+        let lines: Vec<(u64, String)> = info
+            .chapters
+            .iter()
+            .filter(|c| !is_placeholder_chapter(&c.title))
+            .map(|c| (c.start_ms, c.title.clone()))
+            .collect();
         if let Some(entries) = accept(entries_from_timed(&lines), duration) {
             lists.push(Tracklist { source: HintSource::Chapters, entries });
         }
@@ -205,6 +210,13 @@ pub fn is_artist_channel(uploader: &str, artist: &str) -> bool {
         })
 }
 
+/// YouTube names the stretch before a list's first timestamp "<Untitled
+/// Chapter 1>" when that timestamp is not 0:00.
+fn is_placeholder_chapter(title: &str) -> bool {
+    let t = title.trim();
+    t.starts_with("<Untitled Chapter") && t.ends_with('>')
+}
+
 fn comment_source(comment: &Comment) -> HintSource {
     if comment.is_pinned {
         HintSource::PinnedComment
@@ -258,7 +270,7 @@ fn topic_artist(uploader: &str) -> Option<String> {
 // Tracklist parsing
 
 static TIMESTAMP: LazyLock<Regex> =
-    LazyLock::new(|| regex(r"(?:^|[^\d:])((?:(\d{1,2}):)?([0-5]?\d):([0-5]\d))(?:$|[^\d:])"));
+    LazyLock::new(|| regex(r"(?:^|[^\d:])((?:(\d{1,2}):)?([0-5]?\d):([0-5]\d))(?:$|[^\d:]|:(?:\s|$))"));
 static LEADING_NUMBER: LazyLock<Regex> =
     LazyLock::new(|| regex(r"^(?:#?\d{1,3}\s*[\.\):|/]|#\d{1,3}\s+|\d{1,3}\s+[|/]|\d{1,3}\s+[-–—]\s+)\s*"));
 static TRACK_NUMBER: LazyLock<Regex> =
@@ -270,7 +282,7 @@ static ARTIST_SPLIT: LazyLock<Regex> =
     LazyLock::new(|| regex(r"(?i)\s*(?:,|&|\band\b|\bfeat\b\.?|\bft\b\.?|\bfeaturing\b|\bvs\b\.?|\bx\b|×|\+|/)\s*"));
 static SECTION_WORDS: LazyLock<Regex> = LazyLock::new(|| {
     regex(
-        r"(?i)^(?:intro|outro|verse|pre[- ]?chorus|chorus|hook|bridge|drop|build[- ]?up|break(?:down)?|interlude|solo|refrain|credits|end|ending|start|beginning|part\s*\w+|act\s*\w+|chapter\s*\w+|speech|talk|q\s*&\s*a)\b",
+        r"(?i)^(?:intro|outro|verse|pre[- ]?chorus|chorus|hook|bridge|drop|build[- ]?up|break(?:down)?|interlude|solo|refrain|credits|end|ending|start|beginning|(?:part|act|chapter)(?:\s+\w+|\d+)|speech|talk|q\s*&\s*a)\b",
     )
 });
 static NOISE_GROUP: LazyLock<Regex> = LazyLock::new(|| {
@@ -414,7 +426,9 @@ fn accept(entries: Vec<TrackHint>, duration_ms: Option<u64>) -> Option<Vec<Track
     }
     let sections = kept.iter().filter(|e| e.artist.is_empty() && SECTION_WORDS.is_match(&e.title)).count();
     let songs = kept.iter().filter(|e| !e.artist.is_empty() || e.is_id).count();
-    if sections * 2 >= kept.len() || (songs == 0 && sections > 0) {
+    // Titles alone: a quarter of them reading like sections makes a section
+    // list; one album track called "Intro" does not.
+    if sections * 2 >= kept.len() || (songs == 0 && sections * 4 >= kept.len()) {
         return None;
     }
     Some(kept)

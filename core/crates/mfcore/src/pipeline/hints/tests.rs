@@ -90,6 +90,11 @@ fn timestamps_anywhere_in_the_line() {
     assert_eq!(split_timestamp("1. Artist - Title [Label] 03:45").map(|x| x.0), Some(225_000));
     assert_eq!(split_timestamp("(12:30) Artist - Title").map(|x| x.0), Some(750_000));
     assert_eq!(split_timestamp("00:00 - 03:30 Artist – Title").map(|x| entry(&x.1)), Some(entry("Artist – Title")));
+    // A stray colon after the time ("07:17: Artist - Title").
+    assert_eq!(
+        split_timestamp("07:17: Friction x Circadian - Interstellar").map(|x| (x.0, entry(&x.1))),
+        Some((437_000, entry("Friction x Circadian - Interstellar")))
+    );
     assert_eq!(split_timestamp("75:30 nope"), None);
     assert_eq!(split_timestamp("12:345 nope"), None);
     assert_eq!(split_timestamp("no time"), None);
@@ -130,6 +135,35 @@ fn song_sections_are_not_a_tracklist() {
     // An album of one artist: titles only, still songs.
     let album = "0:00 Opening\n3:40 Second Song\n7:10 Third Song\n10:00 Last One";
     assert_eq!(parse_tracklist(album, Some(800_000)).map(|l| l.len()), Some(4));
+    // Titles that merely start like a section word are songs ("Party", "Actually").
+    let titles = "0:00 - Party Rock Anthem\n1:36 - All the right moves\n3:49 - Elastic Heart\n6:56 - Symphony\n\
+                  8:57 - Actually Romantic";
+    assert_eq!(parse_tracklist(titles, Some(600_000)).map(|l| l.len()), Some(5));
+    // An album with an "Intro" track is still an album; "Part 2" still reads as a section.
+    let album = "0:00 Intro\n1:10 First Song\n4:20 Second Song\n7:30 Third Song\n10:40 Fourth Song";
+    assert_eq!(parse_tracklist(album, Some(900_000)).map(|l| l.len()), Some(5));
+    let parts = "0:00 Part 1\n4:00 Part 2\n8:00 Part 3\n12:00 Finale";
+    assert!(parse_tracklist(parts, Some(900_000)).is_none());
+}
+
+#[test]
+fn youtube_placeholder_chapters_are_not_songs() {
+    let chapter = |s: u64, t: &str| Chapter { start_ms: s * 1000, end_ms: None, title: t.into() };
+    let chapters = vec![
+        chapter(0, "<Untitled Chapter 1>"),
+        chapter(8, "Bee Gees - Stayin' Alive"),
+        chapter(249, "Redbone - Come And Get Your Love"),
+        chapter(456, "Earth, Wind & Fire - Boogie Wonderland"),
+    ];
+    let list = collect(&info_with("", vec![], chapters), &[], None).tracklist.unwrap();
+    assert_eq!(
+        titles(&list.entries),
+        vec![
+            (8, "Bee Gees", "Stayin' Alive"),
+            (249, "Redbone", "Come And Get Your Love"),
+            (456, "Earth, Wind & Fire", "Boogie Wonderland")
+        ]
+    );
 }
 
 #[test]
