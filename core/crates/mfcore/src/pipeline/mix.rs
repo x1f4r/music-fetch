@@ -39,6 +39,8 @@ pub const PROBE_MS: u64 = 12_000;
 const GRID_MS: u64 = 2_000;
 /// Hinted pass: how far around an entry the preview is looked for.
 const HINT_MARGIN_MS: u64 = 30_000;
+/// Hinted pass: entries whose catalog lookup and preview load ahead.
+const HINT_LOOKAHEAD: usize = 4;
 /// Longest jump after a match.
 const MAX_STEP_MS: u64 = 150_000;
 /// A recording's latest end this close is jumped to directly.
@@ -754,13 +756,32 @@ impl<S: Services> Mix<'_, S> {
     // Hinted pass
 
     async fn hinted_pass(&mut self, list: &Tracklist) -> Result<()> {
+        use futures_util::StreamExt;
         let oriented = self.orient(list).await;
         let entries = &oriented.entries;
         self.log(format!("tracklist from {:?}: {} entries", list.source, entries.len()));
+        // Catalog lookups and previews of the next entries load while this one
+        // is checked (built up front, no closure: the session future stays `Send`).
+        let services = self.services;
+        let mut pending = Vec::with_capacity(entries.len());
+        for entry in entries {
+            pending.push(async move {
+                if entry.is_id || entry.is_talk() {
+                    return None;
+                }
+                let found = services.find(&entry.title, &entry.artist, None).await?;
+                let key = crate::identity::identity_key(&found);
+                let track = services.enrich(found).await;
+                let preview = services.preview(&track).await;
+                Some((key, track, preview))
+            });
+        }
+        let mut lookups = futures_util::stream::iter(pending).buffered(HINT_LOOKAHEAD);
         // Per settled entry: its piece, whether the audio overruled it, what was heard.
         let mut outcomes: Vec<(String, bool, Vec<Anchor>)> = Vec::new();
         for (i, entry) in entries.iter().enumerate() {
             self.services.cancel().check()?;
+            let lookup = lookups.next().await.flatten();
             let start = entry.start_ms.min(self.duration);
             let end = entries.get(i + 1).map_or(self.duration, |n| n.start_ms.min(self.duration));
             if end <= start {
@@ -785,14 +806,14 @@ impl<S: Services> Mix<'_, S> {
                 continue;
             }
             let hint_track = entry.to_track();
-            let found = self.services.find(&entry.title, &entry.artist, None).await;
-            let in_catalog = found.is_some();
-            let track = match found {
-                Some(t) => self.enrich(t).await,
-                None => hint_track.clone(),
+            let (track, preview) = match lookup {
+                Some((key, track, preview)) => {
+                    self.enriched.entry(key).or_insert_with(|| track.clone());
+                    (track, preview)
+                }
+                None => (hint_track.clone(), None),
             };
             let mut verified = None;
-            let preview = if in_catalog { self.services.preview(&track).await } else { None };
             if let Some(preview) = preview {
                 let from = start.saturating_sub(HINT_MARGIN_MS);
                 let to = (end + HINT_MARGIN_MS).min(self.duration);
