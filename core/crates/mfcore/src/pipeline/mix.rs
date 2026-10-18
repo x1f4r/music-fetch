@@ -405,6 +405,16 @@ impl<S: Services> Mix<'_, S> {
         let result = self.services.shazam(&samples, self.options.priority).await;
         self.probe_time += started.elapsed();
         match result {
+            Ok(Some(hit)) if experiment("no-mixrec") && names_a_mix(&hit) => {
+                self.log(format!(
+                    "probe {} → {} – {}: a recording of a whole mix, ignored",
+                    clock(at),
+                    hit.track.artist,
+                    hit.track.title
+                ));
+                self.misses.push((at, len));
+                Ok(None)
+            }
             Ok(Some(hit)) => {
                 let skew = (hit.timeskew, hit.frequency_skew);
                 let anchor = self.anchor_from_hit(at, len, hit).await;
@@ -621,6 +631,18 @@ impl<S: Services> Mix<'_, S> {
         .map_err(|e| MfError::internal(format!("local match: {e}")))
     }
 
+    /// Like [`Self::search_bank`], with only the given speed changes.
+    async fn search_bank_warps(
+        &self,
+        region: Vec<Peak>,
+        warps: Vec<fingerprint::Warp>,
+    ) -> Result<Vec<fingerprint::Match>> {
+        let index = self.bank.index.clone();
+        crate::util::rt::spawn_blocking(move || index.read().search(&region, &warps))
+            .await
+            .map_err(|e| MfError::internal(format!("local match: {e}")))
+    }
+
     /// Add the preview of `track` to the bank (once per identity).
     async fn bank_track(&mut self, track: &Track) {
         let key = crate::identity::identity_key(track);
@@ -651,7 +673,11 @@ impl<S: Services> Mix<'_, S> {
             return Ok(None);
         }
         let region = self.region_peaks(from, to).await?;
-        let found = self.search_bank(region).await?;
+        let found = if experiment("confirm-warps") {
+            self.search_bank_warps(region, warps_near(a.speed)).await?
+        } else {
+            self.search_bank(region).await?
+        };
         let Some(m) = found.into_iter().find(|m| m.reference == reference && m.is_confident(&MatchOptions::default()))
         else {
             return Ok(None);
@@ -1975,6 +2001,15 @@ fn is_tight_anchor(a: &Anchor) -> bool {
     a.evidence.score >= 0.85
 }
 
+/// The local-match speed changes within 1 % of what the recognizer measured
+/// (its timeskew is accurate to a few tenths of a percent).
+fn warps_near(speed: f32) -> Vec<fingerprint::Warp> {
+    fingerprint::warps(MAX_SPEED_CHANGE, SPEED_STEP)
+        .into_iter()
+        .filter(|w| (w.time - (1.0 + speed)).abs() <= 0.0101)
+        .collect()
+}
+
 /// Step after the `missed`-th unanswered probe in a row: 25 s twice, then
 /// doubling up to the longest step (talk and unreleased tracks are skipped
 /// quickly; gap filling looks at what lies between later).
@@ -1987,7 +2022,20 @@ fn miss_step(missed: u32) -> u64 {
 /// turntable or pitch fader), or tempo alone (key lock), within ±8.5 %. A
 /// recognizer answer outside these usually heard a sample inside another record.
 fn plausible_skew(speed: f32, pitch: f32) -> bool {
-    speed.abs() <= MAX_DJ_SKEW && ((speed - pitch).abs() <= SKEW_TOLERANCE || pitch.abs() <= SKEW_TOLERANCE)
+    let tolerance = if experiment("skew25") { 0.0025 } else { SKEW_TOLERANCE };
+    speed.abs() <= MAX_DJ_SKEW && ((speed - pitch).abs() <= tolerance || pitch.abs() <= tolerance)
+}
+
+/// An answer naming a recording of a whole mix (a DJ set uploaded as a
+/// "track", a generic "Track 10"), or placing the window more than 20 minutes
+/// into its recording: it says which mix this is, not which song plays.
+fn names_a_mix(hit: &RecognitionHit) -> bool {
+    static GENERIC: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"(?i)^\s*(track|piste|titel|untitled|audio)\s*\d*\s*$").expect("valid regex")
+    });
+    hints::mix_words(&hit.track.title) == hints::MixWords::Strong
+        || GENERIC.is_match(&hit.track.title)
+        || hit.offset_ms.is_some_and(|o| o > 20 * 60_000)
 }
 
 /// `a` (played to its end) stops where `b` (played from its beginning) starts:
@@ -2020,7 +2068,26 @@ fn is_replay(a: &Anchor, b: &Anchor) -> bool {
 /// another recording (a sample or a misidentification).
 fn drop_contradicted(anchors: Vec<&Anchor>) -> Vec<&Anchor> {
     let mut out = Vec::with_capacity(anchors.len());
+    // Two answers in a row inside one continuous play of another recording.
+    let mut inside_pair = vec![false; anchors.len()];
+    if experiment("drop-pair") {
+        for k in 1..anchors.len().saturating_sub(2) {
+            let (p, a, b, n) = (anchors[k - 1], anchors[k], anchors[k + 1], anchors[k + 2]);
+            let same_play = hints::same_recording(&p.track, &n.track)
+                && matches!((p.start_est, n.start_est), (Some(x), Some(y)) if (x - y).abs() <= stitch::SAME_START_MS);
+            let foreign = |x: &Anchor| {
+                !hints::same_song(&p.track, &x.track) && x.kind == AnchorKind::Recognizer && x.len_ms <= PROBE_MS
+            };
+            if same_play && foreign(a) && foreign(b) {
+                inside_pair[k] = true;
+                inside_pair[k + 1] = true;
+            }
+        }
+    }
     for (k, a) in anchors.iter().enumerate() {
+        if inside_pair[k] {
+            continue;
+        }
         if k > 0 && k + 1 < anchors.len() {
             let (p, n) = (anchors[k - 1], anchors[k + 1]);
             let same_play = hints::same_recording(&p.track, &n.track)
