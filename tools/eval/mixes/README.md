@@ -15,12 +15,14 @@ never used for tuning: reports list them in their own tables so overfitting
 shows. While tuning, run with `--heldout exclude`; `--heldout only` runs just
 them.
 
-`blind.json` is the blind set: 21 mixes (5 to 57 songs; DJ sets, festival and
-live sets, compilations, playlists, a medley, a radio show; 28 hours) and 5 long
-single songs that were never run while the pipeline was tuned. Its three mixes
-from `manifest.json` are the held-out ones there. Every case is held out; a case
-looked at while changing the pipeline moves to `manifest.json` (not held out)
-and is replaced, so the blind numbers stay honest.
+`blind.json` is the blind set: 20 mixes (6 to 57 songs; DJ sets, festival and
+live sets, compilations, playlists, a medley, a radio show; 26 hours) and 5 long
+single songs that were never run while the pipeline was tuned. Its two mixes from
+`manifest.json` are held out there too. Every case is held out; a case
+whose failures shaped a change to the pipeline moves to `manifest.json` (not
+held out), so the blind numbers stay honest. Ground truth follows the audio
+where two recognizer answers agree against the published list (noted in the
+case).
 
 Only public URLs and published tracklists are stored. The tracklists were parsed
 from chapters, descriptions or comments with `mf eval mix-draft <url>`, corrected
