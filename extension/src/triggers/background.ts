@@ -25,7 +25,8 @@ export function startTriggers(options: { host: EngineHost | null; notifier: Noti
   };
   const menus = api.contextMenus ?? api.menus;
   const triggers = new Triggers({
-    engine: options.host ? hostEngine(options.host) : remoteEngine(),
+    // The build constant, not `host`, so Firefox bundles drop the offscreen calls.
+    engine: import.meta.env.FIREFOX ? hostEngine(options.host!) : remoteEngine(),
     expect: (id) => options.notifier.expect(id),
     problem: (message) => options.notifier.problem(message),
     openApp: (route) => void openApp(route),
