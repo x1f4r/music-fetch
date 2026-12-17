@@ -231,7 +231,7 @@ trim_python() {
     die "python$PYTHON_SERIES links libpython dynamically; the trim list needs updating"
   fi
   find "$py/bin" -mindepth 1 ! -name "python$PYTHON_SERIES" ! -name python3 -exec rm -rf {} +
-  rm -rf "$py/include" "$py/share" "$py/lib/pkgconfig" "$py/lib/libpython"*.dylib
+  rm -rf "$py/include" "$py/share" "$py/lib/pkgconfig" "$py/lib/libpython"*.dylib "$py/lib/libpython"*.tbd "$py/lib/libpython"*.tbd.in
   # Tcl/Tk for tkinter.
   rm -rf "$py/lib/"itcl* "$py/lib/"tcl* "$py/lib/"tk* "$py/lib/"thread* "$py/lib/"libtcl* "$py/lib/"libtk*
   rm -rf "$stdlib/"{test,idlelib,tkinter,turtledemo,ensurepip,pydoc_data,lib2to3,distutils,unittest,__phello__}
