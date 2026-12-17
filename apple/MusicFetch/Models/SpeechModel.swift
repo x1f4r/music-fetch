@@ -45,6 +45,11 @@ final class SpeechModel {
         defaults.bool(forKey: PreferenceKey.searchSungLyrics) && status == .ready
     }
 
+    /// Lyric search is on, but the language's speech model (macOS 26) isn't installed.
+    var needsModelToTranscribe: Bool {
+        defaults.bool(forKey: PreferenceKey.searchSungLyrics) && status == .needsModel
+    }
+
     /// Before the first hum on macOS 15: say what the permission is for, then let macOS
     /// ask. Only once; declining keeps humming working without words.
     var asksBeforeHumming: Bool {
@@ -68,7 +73,7 @@ final class SpeechModel {
     /// install it now (from the system's asset store) for the next one; this hum's words
     /// are still read after capture by the engine's speech service.
     func installModelIfNeeded() {
-        guard status == .needsModel, !downloadingModel, !isDemo else { return }
+        guard needsModelToTranscribe, !downloadingModel, !isDemo else { return }
         downloadingModel = true
         Task {
             await SpeechTranscriberService.prepare(language: language)

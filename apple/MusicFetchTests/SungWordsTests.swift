@@ -284,6 +284,17 @@ struct SungWordsTests {
         listen.cancel()
     }
 
+    @Test func theSpeechModelIsOnlyFetchedForLyricSearch() throws {
+        let suite = "local.musicfetch.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        Preferences.registerDefaults(defaults)
+        #expect(SpeechModel(demoStatus: .needsModel, defaults: defaults).needsModelToTranscribe)
+        #expect(!SpeechModel(demoStatus: .ready, defaults: defaults).needsModelToTranscribe)
+        defaults.set(false, forKey: PreferenceKey.searchSungLyrics)
+        #expect(!SpeechModel(demoStatus: .needsModel, defaults: defaults).needsModelToTranscribe)
+    }
+
     @Test func noExplanationWhenNothingNeedsAsking() async {
         for status in [SpeechAccess.Status.ready, .denied, .unsupported, .needsModel] {
             let (app, _) = await makeApp(speech: status)
