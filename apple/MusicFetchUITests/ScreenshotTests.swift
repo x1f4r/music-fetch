@@ -59,6 +59,10 @@ final class ScreenshotTests: XCTestCase {
         for (state, variants) in plan where only?.contains(state) ?? true {
             for variant in variants {
                 capture(state, variant, in: session)
+                if session.consecutiveTimeouts >= 3 {
+                    XCTFail("Aborting testStates after \(session.consecutiveTimeouts) consecutive timeouts")
+                    return
+                }
             }
         }
     }
@@ -163,9 +167,16 @@ final class ScreenshotTests: XCTestCase {
         let app: XCUIApplication
         private var seq = 0
         private var launched = false
+        private(set) var consecutiveTimeouts = 0
+
+        private struct ReadyResponse: Decodable {
+            var seq: Int
+            var isSettings: Bool
+            var timedOut: Bool?
+        }
 
         init() {
-            dir = FileManager.default.temporaryDirectory.appendingPathComponent("mf-demo-\(UUID().uuidString)")
+            dir = URL(fileURLWithPath: "/tmp/mf-demo-\(UUID().uuidString)")
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             app = XCUIApplication()
             app.launchArguments = [
@@ -209,11 +220,19 @@ final class ScreenshotTests: XCTestCase {
                 userInfo: nil,
                 deliverImmediately: true
             )
-            let deadline = Date().addingTimeInterval(30)
+            let deadline = Date().addingTimeInterval(25)
             while !FileManager.default.fileExists(atPath: readyFile.path), Date() < deadline {
                 RunLoop.current.run(until: Date().addingTimeInterval(0.01))
             }
-            return FileManager.default.fileExists(atPath: readyFile.path)
+            guard let readyData = try? Data(contentsOf: readyFile),
+                let response = try? JSONDecoder().decode(ReadyResponse.self, from: readyData),
+                response.timedOut != true
+            else {
+                consecutiveTimeouts += 1
+                return false
+            }
+            consecutiveTimeouts = 0
+            return true
         }
 
         func close() {

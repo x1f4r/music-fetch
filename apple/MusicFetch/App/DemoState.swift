@@ -386,6 +386,7 @@ final class DemoSessionHost {
     struct Ready: Encodable, Sendable {
         var seq: Int
         var isSettings: Bool
+        var timedOut: Bool
     }
 
     nonisolated static let requestNotification = Notification.Name("local.musicfetch.demo.request")
@@ -445,6 +446,11 @@ final class DemoSessionHost {
             await DemoState.waitUntil(timeout: .seconds(10)) { DemoState.mainWindow() != nil }
             try? Data("ok\n".utf8).write(to: self.dir.appending(path: "booted"), options: .atomic)
             self.checkForRequest()
+            // Fallback poll in case DNC or vnode notifications are coalesced on the runner.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(50))
+                self.checkForRequest()
+            }
         }
     }
 
@@ -523,7 +529,7 @@ final class DemoSessionHost {
         CATransaction.flush()
         try? await Task.sleep(for: .milliseconds(16))
 
-        let ready = Ready(seq: request.seq, isSettings: demo.settingsPane != nil)
+        let ready = Ready(seq: request.seq, isSettings: demo.settingsPane != nil, timedOut: !next.demoReady)
         if let data = try? JSONEncoder().encode(ready) {
             try? data.write(to: dir.appending(path: "ready-\(request.seq).json"), options: .atomic)
         }

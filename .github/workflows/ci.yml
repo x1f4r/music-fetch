@@ -255,9 +255,9 @@ jobs:
 
   macos:
     name: macOS app
-    runs-on: macos-26
+    runs-on: macos-15
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
       CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
       - uses: actions/checkout@v7
@@ -318,8 +318,8 @@ jobs:
             apple/build/DerivedData/Build/Products/Release
             apple/build/SourcePackages
             apple/MusicFetch.xcodeproj
-          key: macos-swift-release-v1-${{ runner.os }}-xcode26.6-${{ hashFiles('apple/**/*.swift', 'apple/project.yml', 'apple/MusicFetchCore/Package.swift') }}
-          restore-keys: macos-swift-release-v1-${{ runner.os }}-xcode26.6-
+          key: macos-swift-release-v1-${{ runner.os }}-xcode26.3-${{ hashFiles('apple/**/*.swift', 'apple/project.yml', 'apple/MusicFetchCore/Package.swift') }}
+          restore-keys: macos-swift-release-v1-${{ runner.os }}-xcode26.3-
       - name: XcodeGen
         run: |
           xcodebuild -version

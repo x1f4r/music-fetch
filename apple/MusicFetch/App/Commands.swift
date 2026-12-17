@@ -4,7 +4,13 @@ import SwiftUI
 
 /// Menu bar commands (§3.1 "Keyboard"). Every toolbar action is here too.
 struct MusicFetchCommands: Commands {
+    #if DEBUG
+    var baseApp: AppModel
+    var demoSession: DemoSessionHost?
+    private var app: AppModel { demoSession?.app ?? baseApp }
+    #else
     var app: AppModel
+    #endif
     @Environment(\.openWindow) private var openWindow
 
     private var session: SessionModel? { app.currentSession }

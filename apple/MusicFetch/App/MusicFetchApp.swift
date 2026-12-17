@@ -28,46 +28,62 @@ struct MusicFetchApp: App {
         _app = State(initialValue: AppModel())
     }
 
-    private var activeApp: AppModel {
+    private var hideMenuBarExtra: Bool {
         #if DEBUG
-        demoSession?.app ?? app
+        RenderHarness.isActive || DemoSessionHost.isActive
         #else
-        app
-        #endif
-    }
-
-    private var rootGeneration: Int {
-        #if DEBUG
-        demoSession?.generation ?? 0
-        #else
-        0
+        RenderHarness.isActive
         #endif
     }
 
     var body: some Scene {
         Window(Copy.appName, id: "main") {
+            #if DEBUG
+            if let demoSession {
+                DemoRootHostView(session: demoSession)
+            } else {
+                RootView()
+                    .environment(app)
+                    .environment(\.locale, app.locale)
+            }
+            #else
             RootView()
-                .environment(activeApp)
-                .environment(\.locale, activeApp.locale)
-                .id(rootGeneration)
+                .environment(app)
+                .environment(\.locale, app.locale)
+            #endif
         }
         .defaultSize(width: 1180, height: 760)
         .defaultLaunchBehavior(RenderHarness.isActive ? .suppressed : .automatic)
         .restorationBehavior(RenderHarness.isActive ? .disabled : .automatic)
-        .commands { MusicFetchCommands(app: activeApp) }
-
-        Settings {
-            SettingsView()
-                .environment(activeApp)
-                .environment(\.locale, activeApp.locale)
-                .id(rootGeneration)
+        .commands {
+            #if DEBUG
+            MusicFetchCommands(baseApp: app, demoSession: demoSession)
+            #else
+            MusicFetchCommands(app: app)
+            #endif
         }
 
-        MenuBarExtra(isInserted: RenderHarness.isActive ? .constant(false) : $showMenuBarExtra) {
+        Settings {
+            #if DEBUG
+            if let demoSession {
+                DemoSettingsHostView(session: demoSession)
+            } else {
+                SettingsView()
+                    .environment(app)
+                    .environment(\.locale, app.locale)
+            }
+            #else
+            SettingsView()
+                .environment(app)
+                .environment(\.locale, app.locale)
+            #endif
+        }
+
+        MenuBarExtra(isInserted: hideMenuBarExtra ? .constant(false) : $showMenuBarExtra) {
             MenuBarContent()
-                .environment(activeApp)
-                .environment(\.locale, activeApp.locale)
-                .id(activeApp.language)
+                .environment(app)
+                .environment(\.locale, app.locale)
+                .id(app.language)
         } label: {
             Image("contour.mark")
                 .accessibilityLabel(Copy.appName)
@@ -75,3 +91,29 @@ struct MusicFetchApp: App {
         .menuBarExtraStyle(.window)
     }
 }
+
+#if DEBUG
+/// Observes `DemoSessionHost` inside a `View.body` so SwiftUI reliably remounts
+/// `RootView` / `SettingsView` whenever the UI test switches demo states.
+private struct DemoRootHostView: View {
+    var session: DemoSessionHost
+
+    var body: some View {
+        RootView()
+            .environment(session.app)
+            .environment(\.locale, session.app.locale)
+            .id(session.generation)
+    }
+}
+
+private struct DemoSettingsHostView: View {
+    var session: DemoSessionHost
+
+    var body: some View {
+        SettingsView()
+            .environment(session.app)
+            .environment(\.locale, session.app.locale)
+            .id(session.generation)
+    }
+}
+#endif

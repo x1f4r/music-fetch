@@ -87,10 +87,11 @@ nonisolated final class FakeEngine: MusicEngine {
             let burstLimit: Int? =
                 if self.fast {
                     switch self.scenario {
-                    case .listening, .hum: 60
-                    case .humAnswers: 121
+                    case .listening: 60
+                    case .hum: 90
+                    case .humAnswers: 144
                     case .captureSilent: 31
-                    case .interactive where humming: 60
+                    case .interactive where humming: 90
                     default: nil
                     }
                 } else {
