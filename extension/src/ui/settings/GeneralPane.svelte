@@ -1,13 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { t } from '../../i18n';
+  import { setLanguage, t, type LanguageSetting } from '../../i18n';
   import { customProviderLink, isValidCustomProvider, isValidTemplate, providerFromKey, providerKey, type CustomProvider } from '../../providers/links';
   import { ALL_PROVIDERS, serviceName } from '../../providers/services';
   import { chooseProvider, settings, type ProviderSettings } from '../../settings/settings';
   import { useSurface } from '../context';
   import SwitchRow from './SwitchRow.svelte';
 
-  /** Settings › General (design `app-settings-general`): where songs open, the custom provider, the side panel, notifications. */
+  /** Settings › General (design `app-settings-general`): where songs open, the language, the custom provider, the side panel, notifications. */
   interface Props {
     providers: ProviderSettings | null;
   }
@@ -16,6 +16,7 @@
   const { platform } = useSurface();
   const caps = platform.capabilities;
 
+  let language = $state<LanguageSetting>('auto');
   let openInApp = $state(false);
   let sidePanelOnClick = $state(false);
   let notify = $state(true);
@@ -28,11 +29,23 @@
   const currentName = $derived(providers?.provider.kind === 'service' ? serviceName(providers.provider.service) : (providers?.custom?.name ?? 'Spotify'));
 
   onMount(async () => {
-    [openInApp, sidePanelOnClick, notify] = await Promise.all([settings.openInApp.getValue(), settings.sidePanelOnClick.getValue(), settings.notifyInBackground.getValue()]);
+    [language, openInApp, sidePanelOnClick, notify] = await Promise.all([
+      settings.language.getValue(),
+      settings.openInApp.getValue(),
+      settings.sidePanelOnClick.getValue(),
+      settings.notifyInBackground.getValue(),
+    ]);
     const custom = await settings.customProvider.getValue();
     customName = custom?.name ?? '';
     customTemplate = custom?.template ?? '';
   });
+
+  async function changeLanguage(next: string) {
+    const value: LanguageSetting = next === 'en' || next === 'zh-CN' ? next : 'auto';
+    language = value;
+    setLanguage(value);
+    await settings.language.setValue(value);
+  }
 
   async function setProvider(key: string) {
     const provider = providerFromKey(key);
@@ -76,6 +89,16 @@
       void settings.openInApp.setValue(v);
     }}
   />
+  <div class="frow">
+    <div class="k"><label for="app-language">{t('settings.language')}</label></div>
+    <div class="v">
+      <select id="app-language" class="popup-btn" value={language} onchange={(e) => void changeLanguage(e.currentTarget.value)}>
+        <option value="auto">{t('settings.language.auto')}</option>
+        <option value="en">{t('settings.language.en')}</option>
+        <option value="zh-CN">{t('settings.language.zhCN')}</option>
+      </select>
+    </div>
+  </div>
 </div>
 
 <h3 class="ghead">{t('settings.customProvider')}</h3>

@@ -19,6 +19,7 @@ import app.musicfetch.R
 import app.musicfetch.appGraph
 import app.musicfetch.core.CaptureSource
 import app.musicfetch.core.ListenMode
+import app.musicfetch.platform.AppLanguageStore
 import app.musicfetch.platform.ListenSource
 import app.musicfetch.ui.AppIntents
 
@@ -31,6 +32,10 @@ import app.musicfetch.ui.AppIntents
 class TileTrampolineActivity : ComponentActivity() {
     private lateinit var source: CaptureSource
     private lateinit var origin: ListenOrigin
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLanguageStore.wrapContext(newBase))
+    }
 
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
         when {

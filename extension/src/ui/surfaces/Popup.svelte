@@ -2,6 +2,7 @@
   import { onDestroy, onMount } from 'svelte';
   import type { EngineClient } from '../../engine/client';
   import { t } from '../../i18n';
+  import { i18nState } from '../../i18n/reactive.svelte';
   import { isRunning, showsResult } from '../../models/stage';
   import { suggestProvider } from '../../providers/services';
   import AskSheet from '../components/AskSheet.svelte';
@@ -42,7 +43,7 @@
   const providers = $derived(surface.providers);
   const recent = $derived(surface.recentRow);
   const pinned = $derived(pinnedSession !== null && pinnedSession === stage.sessionId);
-  const panelLabel = caps.panel === 'sidebar' ? t('nav.sidebar') : t('nav.sidePanel');
+  const panelLabel = $derived(caps.panel === 'sidebar' ? t('nav.sidebar') : t('nav.sidePanel'));
   /** Firefox's popup can't keep the microphone once it closes (plan §3.1): say so while humming. */
   const keepOpen = $derived(caps.target === 'firefox' && stage.humming && (stage.phase === 'listening' || stage.phase === 'starting'));
   const resultDetail = $derived.by(() => {
@@ -180,6 +181,7 @@
   {/if}
 {/snippet}
 
+{#key i18nState.language}
 <main class={touch ? 'mobile touch' : 'popup'}>
   <h1 class="sr-only">{t('app.name')}</h1>
   {#if !providers}
@@ -254,3 +256,4 @@
     />
   {/if}
 </main>
+{/key}

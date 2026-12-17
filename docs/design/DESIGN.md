@@ -592,7 +592,7 @@ Empty: `ContentUnavailableView("Nothing identified yet", systemImage: "waveform"
 
 | Pane (symbol) | Rows |
 |---|---|
-| General (`gearshape`) | "Open songs in" popup (Spotify, Apple Music, YouTube Music, YouTube, Deezer, Tidal, Amazon Music, SoundCloud) · "Show in menu bar" toggle · "Launch at login" toggle (`SMAppService`) · "Notify when a result arrives in the background" toggle |
+| General (`gearshape`) | "Open songs in" popup (Spotify, Apple Music, YouTube Music, YouTube, Deezer, Tidal, Amazon Music, SoundCloud) · "Language" popup (Follow system, English, 简体中文; applies at once) · "Show in menu bar" toggle · "Launch at login" toggle (`SMAppService`) · "Notify when a result arrives in the background" toggle |
 | Services (`key`) | **AudD**: "API token" secure field, footer "Optional. Tried when the free match fails." · **ACRCloud**: Host, Access key, Access secret; footer "Optional. Used for recordings." · **ACRCloud humming**: Host, Access key, Access secret; footer "Optional. A second opinion when you hum." Credentials go to the Keychain; fields show "••••" when set. |
 | Melody (the mark) | installed: "Melody library" → "41,234 songs · 48 MB"; "Melody model" → "13 MB" (the index's encoder file, when installed); "Updated" → "October 1, 2026"; buttons [Check for Updates] [Remove]; footer "Needed to recognize humming, whistling and singing. Stays on this Mac." · model on offer (the installed index lacks it): "Melody model" / "Helps recognize more hums." → "Not installed · 13 MB" + [Download]; newer model: "Update available · 13 MB" + [Update] · not installed: "Melody library" → "Not installed · 48 MB" + [Download] · downloading: `ProgressView(value:)` "23 of 48 MB" + [Cancel] (labelled "Melody model" when only the model downloads) · update available: "Update available · 52 MB" + [Update] · error: "Couldn't download. Check your connection." + [Try Again] · group "While humming": "Also search lyrics you sing" toggle with the note "Words are recognized on this Mac." (macOS 15, permission off: "Speech recognition is off for Music Fetch in System Settings." + [Open System Settings]; no recognizer for the language: "This Mac can't recognize ‹language› speech on its own.", toggle disabled), "Stop automatically" toggle with the note "After a pause, or as soon as the song is clear." |
 | Storage (`internaldrive`) | "On disk" → "1.2 GB" · "Keep audio for pinned sessions" toggle · [Clear Cache] with confirmation "Clear 1.2 GB of cached audio? Pinned sessions keep their audio." · "Location" → path + [Show in Finder] |
@@ -841,6 +841,7 @@ All user-facing strings, final wording. Sentence case; no exclamation marks; no 
 |---|---|
 | settings.general / services / melody / storage / about | General / Services / Melody / Storage / About |
 | settings.openSongsIn | Open songs in |
+| settings.language | Language |
 | settings.menuBar | Show in menu bar |
 | settings.launchAtLogin | Launch at login |
 | settings.notify | Notify when a result arrives in the background |

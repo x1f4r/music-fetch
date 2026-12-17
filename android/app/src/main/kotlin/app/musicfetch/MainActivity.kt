@@ -1,5 +1,6 @@
 package app.musicfetch
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -23,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.musicfetch.notify.Notifications
+import app.musicfetch.platform.AppLanguageStore
 import app.musicfetch.platform.LocalLowPower
 import app.musicfetch.ui.AppAction
 import app.musicfetch.ui.AppIntents
@@ -44,6 +46,10 @@ private enum class Stage { Loading, ChooseProvider, App }
  * replaces the app (docs/APPS.md, "Opening links"); links are opened behind it and shown after.
  */
 class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLanguageStore.wrapContext(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)

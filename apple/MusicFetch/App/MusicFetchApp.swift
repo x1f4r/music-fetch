@@ -21,6 +21,7 @@ struct MusicFetchApp: App {
         Window(Copy.appName, id: "main") {
             RootView()
                 .environment(app)
+                .environment(\.locale, app.locale)
         }
         .defaultSize(width: 1180, height: 760)
         .defaultLaunchBehavior(RenderHarness.isActive ? .suppressed : .automatic)
@@ -30,11 +31,14 @@ struct MusicFetchApp: App {
         Settings {
             SettingsView()
                 .environment(app)
+                .environment(\.locale, app.locale)
         }
 
         MenuBarExtra(isInserted: RenderHarness.isActive ? .constant(false) : $showMenuBarExtra) {
             MenuBarContent()
                 .environment(app)
+                .environment(\.locale, app.locale)
+                .id(app.language)
         } label: {
             Image("contour.mark")
                 .accessibilityLabel(Copy.appName)

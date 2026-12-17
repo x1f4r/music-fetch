@@ -5,36 +5,36 @@ import MusicFetchCore
 
 extension Copy {
     static let appName = "Music Fetch"
-    static let listenTitle = String(localized: "Listen")
-    static let libraryTitle = String(localized: "Library")
-    static let listenAction = String(localized: "Listen")
-    static let listenHint = String(localized: "Identifies what's playing")
-    static let backToListen = String(localized: "Back to Listen")
-    static let listenMethods = String(localized: "Other Ways to Identify")
-    static let noSelection = String(localized: "No Selection")
-    static let showAll = String(localized: "Show All")
-    static let showInLibrary = String(localized: "Show in Library")
+    static var listenTitle: String { AppLocale.string("Listen") }
+    static var libraryTitle: String { AppLocale.string("Library") }
+    static var listenAction: String { AppLocale.string("Listen") }
+    static var listenHint: String { AppLocale.string("Identifies what's playing") }
+    static var backToListen: String { AppLocale.string("Back to Listen") }
+    static var listenMethods: String { AppLocale.string("Other Ways to Identify") }
+    static var noSelection: String { AppLocale.string("No Selection") }
+    static var showAll: String { AppLocale.string("Show All") }
+    static var showInLibrary: String { AppLocale.string("Show in Library") }
 
     /// The toolbar Listen button's help: what its main part does.
     static func listenHelp(_ source: ListenSource) -> String {
         switch source {
-        case .microphone: String(localized: "Listen with the microphone")
-        case .thisMac: String(localized: "Listen to audio playing on this Mac")
-        case .hum: String(localized: "Hum, whistle or sing a tune")
+        case .microphone: AppLocale.string("Listen with the microphone")
+        case .thisMac: AppLocale.string("Listen to audio playing on this Mac")
+        case .hum: AppLocale.string("Hum, whistle or sing a tune")
         }
     }
-    static let listenMenu = String(localized: "Listen")
-    static let sessionMenu = String(localized: "Session")
-    static let humming = String(localized: "Humming")
-    static let idleValue = String(localized: "Idle")
-    static let pasteLink = String(localized: "Paste a link")
-    static let inspector = String(localized: "Inspector")
-    static let showInspector = String(localized: "Show Inspector")
-    static let hideInspector = String(localized: "Hide Inspector")
-    static let pinnedSection = String(localized: "Pinned")
-    static let search = String(localized: "Search")
-    static let filter = String(localized: "Filter")
-    nonisolated static let untitled = String(localized: "Untitled")
+    static var listenMenu: String { AppLocale.string("Listen") }
+    static var sessionMenu: String { AppLocale.string("Session") }
+    static var humming: String { AppLocale.string("Humming") }
+    static var idleValue: String { AppLocale.string("Idle") }
+    static var pasteLink: String { AppLocale.string("Paste a link") }
+    static var inspector: String { AppLocale.string("Inspector") }
+    static var showInspector: String { AppLocale.string("Show Inspector") }
+    static var hideInspector: String { AppLocale.string("Hide Inspector") }
+    static var pinnedSection: String { AppLocale.string("Pinned") }
+    static var search: String { AppLocale.string("Search") }
+    static var filter: String { AppLocale.string("Filter") }
+    nonisolated static var untitled: String { AppLocale.string("Untitled") }
 
     /// Title for sessions without one (a live session that found nothing).
     nonisolated static func fallbackTitle(_ kind: SessionKind) -> String {
@@ -46,30 +46,30 @@ extension Copy {
         case .link, .file: untitled
         }
     }
-    static let engineUnavailable = String(localized: "Music Fetch couldn't open its library.")
-    static let ok = String(localized: "OK")
-    static let done = String(localized: "Done")
-    static let cancel = String(localized: "Cancel")
-    static let open = String(localized: "Open")
-    static let source = String(localized: "Source")
+    static var engineUnavailable: String { AppLocale.string("Music Fetch couldn't open its library.") }
+    static var ok: String { AppLocale.string("OK") }
+    static var done: String { AppLocale.string("Done") }
+    static var cancel: String { AppLocale.string("Cancel") }
+    static var open: String { AppLocale.string("Open") }
+    static var source: String { AppLocale.string("Source") }
 
     // MARK: Menus
 
-    static let identifyLinkMenu = String(localized: "Identify Link…")
-    static let openFileMenu = String(localized: "Open File…")
-    static let exportEllipsis = String(localized: "Export…")
-    static let cut = String(localized: "Cut")
-    static let paste = String(localized: "Paste")
-    static let selectAll = String(localized: "Select All")
-    static let searchLibrary = String(localized: "Search Library")
-    static let searchLyricsMenu = String(localized: "Type a Lyric…")
-    static let zoomIn = String(localized: "Zoom In")
-    static let zoomOut = String(localized: "Zoom Out")
-    static let actualSize = String(localized: "Actual Size")
-    static let openInMenu = String(localized: "Open in")
-    static let openMusicFetch = String(localized: "Open Music Fetch")
-    static let settingsTitle = String(localized: "Settings")
-    static let serviceNoLink = String(localized: "There's no link or file to identify.")
+    static var identifyLinkMenu: String { AppLocale.string("Identify Link…") }
+    static var openFileMenu: String { AppLocale.string("Open File…") }
+    static var exportEllipsis: String { AppLocale.string("Export…") }
+    static var cut: String { AppLocale.string("Cut") }
+    static var paste: String { AppLocale.string("Paste") }
+    static var selectAll: String { AppLocale.string("Select All") }
+    static var searchLibrary: String { AppLocale.string("Search Library") }
+    static var searchLyricsMenu: String { AppLocale.string("Type a Lyric…") }
+    static var zoomIn: String { AppLocale.string("Zoom In") }
+    static var zoomOut: String { AppLocale.string("Zoom Out") }
+    static var actualSize: String { AppLocale.string("Actual Size") }
+    static var openInMenu: String { AppLocale.string("Open in") }
+    static var openMusicFetch: String { AppLocale.string("Open Music Fetch") }
+    static var settingsTitle: String { AppLocale.string("Settings") }
+    static var serviceNoLink: String { AppLocale.string("There's no link or file to identify.") }
 
     // MARK: Action row
 
@@ -88,39 +88,40 @@ extension Copy {
         }
     }
 
-    static let tryAgainTitle = String(localized: "Try Again")
+    static var tryAgainTitle: String { AppLocale.string("Try Again") }
 
     // MARK: Prompts
 
-    static let microphonePromptTitle = String(localized: "Allow the microphone?")
-    static let microphonePromptMessage = String(
-        localized: "Music Fetch listens through the microphone to identify the song that's playing or the tune you hum. macOS asks next.")
-    static let melodyPromptTitle = String(localized: "Download the melody library?")
-    static let melodyDownload = String(localized: "Download")
-    static let notNow = String(localized: "Not Now")
+    static var microphonePromptTitle: String { AppLocale.string("Allow the microphone?") }
+    static var microphonePromptMessage: String {
+        AppLocale.string("Music Fetch listens through the microphone to identify the song that's playing or the tune you hum. macOS asks next.")
+    }
+    static var melodyPromptTitle: String { AppLocale.string("Download the melody library?") }
+    static var melodyDownload: String { AppLocale.string("Download") }
+    static var notNow: String { AppLocale.string("Not Now") }
 
     static func melodyPromptMessage(_ bytes: UInt64?) -> String {
         let size = Format.bytes(bytes ?? 48_000_000)
-        return String(localized: "Humming needs a \(size) library that stays on this Mac.")
+        return AppLocale.format("Humming needs a %@ library that stays on this Mac.", size)
     }
 
     // MARK: Results
 
-    static let share = String(localized: "Share")
-    static let copy = String(localized: "Copy")
-    static let copied = String(localized: "Copied")
-    static let playPreview = String(localized: "Play Preview")
-    static let pausePreview = String(localized: "Pause Preview")
-    static let lyrics = String(localized: "Lyrics")
-    static let album = String(localized: "Album")
-    static let released = String(localized: "Released")
-    static let length = String(localized: "Length")
-    static let isrc = String(localized: "ISRC")
-    static let heard = String(localized: "Heard")
-    static let when = String(localized: "When")
-    static let matchedByLabel = String(localized: "Matched by")
-    static let whereLabel = String(localized: "Where")
-    static let unknownTrack = String(localized: "ID")
+    static var share: String { AppLocale.string("Share") }
+    static var copy: String { AppLocale.string("Copy") }
+    static var copied: String { AppLocale.string("Copied") }
+    static var playPreview: String { AppLocale.string("Play Preview") }
+    static var pausePreview: String { AppLocale.string("Pause Preview") }
+    static var lyrics: String { AppLocale.string("Lyrics") }
+    static var album: String { AppLocale.string("Album") }
+    static var released: String { AppLocale.string("Released") }
+    static var length: String { AppLocale.string("Length") }
+    static var isrc: String { AppLocale.string("ISRC") }
+    static var heard: String { AppLocale.string("Heard") }
+    static var when: String { AppLocale.string("When") }
+    static var matchedByLabel: String { AppLocale.string("Matched by") }
+    static var whereLabel: String { AppLocale.string("Where") }
+    static var unknownTrack: String { AppLocale.string("ID") }
 
     /// "Heard › Source": Microphone, This Mac, the site of a link, or a file.
     @MainActor static func sourceName(_ model: SessionModel) -> String {
@@ -129,9 +130,9 @@ extension Copy {
         case .systemAudio: return thisMac
         case .hum: return model.origin == .thisMac ? thisMac : microphone
         case .link:
-            return model.source?.site ?? Format.host(model.source?.url ?? model.entry?.sourceUrl) ?? String(localized: "Link")
-        case .file: return String(localized: "File")
-        case .lyrics: return String(localized: "Typed lyrics")
+            return model.source?.site ?? Format.host(model.source?.url ?? model.entry?.sourceUrl) ?? AppLocale.string("Link")
+        case .file: return AppLocale.string("File")
+        case .lyrics: return AppLocale.string("Typed lyrics")
         }
     }
 
@@ -143,7 +144,7 @@ extension Copy {
             {
                 return matchedBy(candidate.sources)
             }
-            return String(localized: "You")
+            return AppLocale.string("You")
         }
         let evidence = model.resultSegment?.evidence
         guard let best = evidence?.max(by: { $0.score < $1.score }) else { return nil }
@@ -154,16 +155,16 @@ extension Copy {
 
     // MARK: Candidates
 
-    static let humAgain = String(localized: "Hum again")
+    static var humAgain: String { AppLocale.string("Hum again") }
     /// Above the live answers while humming.
-    static let soundsLike = String(localized: "Sounds like")
-    static let liveAnswerHint = String(localized: "Stops listening and shows the matches")
+    static var soundsLike: String { AppLocale.string("Sounds like") }
+    static var liveAnswerHint: String { AppLocale.string("Stops listening and shows the matches") }
     /// The candidates screen when every answer is a long shot.
-    static let notSureHum = String(localized: "Not sure. Try humming the chorus.")
-    static let notSureLyrics = String(localized: "Not sure. Try different words.")
+    static var notSureHum: String { AppLocale.string("Not sure. Try humming the chorus.") }
+    static var notSureLyrics: String { AppLocale.string("Not sure. Try different words.") }
 
     static func liveAnswerAccessibility(_ candidate: Candidate) -> String {
-        String(localized: "\(candidate.track.title) by \(candidate.track.artist), \(tier(candidate.tier))")
+        AppLocale.format("%1$@ by %2$@, %3$@", candidate.track.title, candidate.track.artist, tier(candidate.tier))
     }
 
     /// Announced once, when the final candidates replace the stage.
@@ -171,10 +172,10 @@ extension Copy {
         guard CandidateConfidence(candidates) == .unsure, !candidates.isEmpty else { return possibleMatches(candidates) }
         return kind == .lyrics ? notSureLyrics : notSureHum
     }
-    static let thisIsIt = String(localized: "This is it")
-    static let notHere = String(localized: "Not here?")
-    static let legendYou = String(localized: "You")
-    static let yourPitch = String(localized: "Your pitch")
+    static var thisIsIt: String { AppLocale.string("This is it") }
+    static var notHere: String { AppLocale.string("Not here?") }
+    static var legendYou: String { AppLocale.string("You") }
+    static var yourPitch: String { AppLocale.string("Your pitch") }
 
     /// "Where" in the song a candidate matched, when a source says so. Melody details
     /// describe the transposition and tempo of the match, not a place, and are skipped.
@@ -186,15 +187,15 @@ extension Copy {
     }
 
     static func yourHum(_ seconds: Int) -> String {
-        String(localized: "Your hum · \(seconds) s")
+        AppLocale.format("Your hum · %lld s", seconds)
     }
 
     static func overlayTitle(_ title: String) -> String {
-        String(localized: "Your hum vs. \(title)")
+        AppLocale.format("Your hum vs. %@", title)
     }
 
     static func secondsHummed(_ seconds: Int) -> String {
-        String(localized: "\(seconds) seconds hummed")
+        AppLocale.format("%lld seconds hummed", seconds)
     }
 
     /// VoiceOver summary of the overlay: how much of the hum follows the song.
@@ -206,75 +207,75 @@ extension Copy {
             if reference.isFinite, abs(query - reference) <= 1.5 { close += 1 }
         }
         let percent = voiced > 0 ? Int((Double(close) / Double(voiced) * 100).rounded()) : 0
-        return String(localized: "Your hum compared with \(title): \(percent) percent of it follows the song")
+        return AppLocale.format("Your hum compared with %1$@: %2$lld percent of it follows the song", title, percent)
     }
 
     static func candidateAccessibility(_ candidate: Candidate, rank: Int) -> String {
-        String(localized: "\(rank). \(candidate.track.title) by \(candidate.track.artist), \(tier(candidate.tier))")
+        AppLocale.format("%1$lld. %2$@ by %3$@, %4$@", rank, candidate.track.title, candidate.track.artist, tier(candidate.tier))
     }
 
-    static let lyricPrompt = String(localized: "Type a lyric you remember")
-    static let lyricsEmpty = String(localized: "No songs with that lyric.")
-    static let tryDifferentWords = String(localized: "Try different words")
-    static let choose = String(localized: "Choose")
+    static var lyricPrompt: String { AppLocale.string("Type a lyric you remember") }
+    static var lyricsEmpty: String { AppLocale.string("No songs with that lyric.") }
+    static var tryDifferentWords: String { AppLocale.string("Try different words") }
+    static var choose: String { AppLocale.string("Choose") }
 
     // MARK: Mix
 
-    static let confirm = String(localized: "Confirm")
-    static let notThis = String(localized: "Not this")
-    static let notThisMenu = String(localized: "Not This")
-    static let humPart = String(localized: "Hum This Part")
-    static let match = String(localized: "Match")
-    static let evidenceLabel = String(localized: "Evidence")
-    static let timeline = String(localized: "Timeline")
-    static let timeAxis = String(localized: "Time")
-    static let tracksSeries = String(localized: "Tracks")
-    static let analyzing = String(localized: "Analyzing")
-    static let stoppedPlain = String(localized: "Stopped")
-    static let didNotFinish = String(localized: "Didn't finish")
-    static let waitingForConnection = String(localized: "Waiting for connection")
+    static var confirm: String { AppLocale.string("Confirm") }
+    static var notThis: String { AppLocale.string("Not this") }
+    static var notThisMenu: String { AppLocale.string("Not This") }
+    static var humPart: String { AppLocale.string("Hum This Part") }
+    static var match: String { AppLocale.string("Match") }
+    static var evidenceLabel: String { AppLocale.string("Evidence") }
+    static var timeline: String { AppLocale.string("Timeline") }
+    static var timeAxis: String { AppLocale.string("Time") }
+    static var tracksSeries: String { AppLocale.string("Tracks") }
+    static var analyzing: String { AppLocale.string("Analyzing") }
+    static var stoppedPlain: String { AppLocale.string("Stopped") }
+    static var didNotFinish: String { AppLocale.string("Didn't finish") }
+    static var waitingForConnection: String { AppLocale.string("Waiting for connection") }
 
     static func useAlternate(_ track: Track) -> String {
-        String(localized: "Use “\(track.title)” by \(track.artist)")
+        AppLocale.format("Use “%1$@” by %2$@", track.title, track.artist)
     }
 
     static func playOnSite(_ site: String, cue: String) -> String {
-        String(localized: "Play on \(site) at \(cue)")
+        AppLocale.format("Play on %1$@ at %2$@", site, cue)
     }
 
     static func trackCount(_ count: Int) -> String {
-        String(localized: "\(count) tracks")
+        AppLocale.format("%lld tracks", count)
     }
 
     static func identifiedProgress(_ count: Int) -> String {
-        String(localized: "\(count) identified")
+        AppLocale.format("%lld identified", count)
     }
 
     static func segmentAccessibility(_ segment: Segment, showsIndex: Bool) -> String {
         let position = showsIndex ? "\(segment.itemIndex + 1)" : Format.cue(milliseconds: segment.startMs)
         guard let track = segment.track else { return "\(position), \(unknownTrack)" }
-        return String(localized: "\(position), \(track.title) by \(track.artist), \(tier(segment.tier))")
+        return AppLocale.format("%1$@, %2$@ by %3$@, %4$@", position, track.title, track.artist, tier(segment.tier))
     }
 
     // MARK: Export
 
-    static let exportMenu = String(localized: "Export")
-    static let copyTracklist = String(localized: "Copy Tracklist")
-    static let exportFailed = String(localized: "Couldn't save the file.")
-    static let formatLabel = String(localized: "Format:")
+    static var exportMenu: String { AppLocale.string("Export") }
+    static var copyTracklist: String { AppLocale.string("Copy Tracklist") }
+    static var exportFailed: String { AppLocale.string("Couldn't save the file.") }
+    static var formatLabel: String { AppLocale.string("Format:") }
 
     static func exportTitle(_ format: ExportFormat) -> String {
         switch format {
-        case .text: String(localized: "Export as Text…")
-        case .csv: String(localized: "Export as CSV…")
-        case .cue: String(localized: "Export as CUE…")
-        case .json: String(localized: "Export as JSON…")
+        case .text: AppLocale.string("Export as Text…")
+        case .csv: AppLocale.string("Export as CSV…")
+        case .cue: AppLocale.string("Export as CUE…")
+        case .json: AppLocale.string("Export as JSON…")
         }
     }
 
     static func formatName(_ format: ExportFormat) -> String {
         switch format {
-        case .text: String(localized: "Text")
+        case .text: AppLocale.string("Text")
         case .csv: "CSV"
         case .cue: "CUE"
         case .json: "JSON"
@@ -283,68 +284,70 @@ extension Copy {
 
     // MARK: Settings › Audio
 
-    static let settingsAudio = String(localized: "Audio")
-    static let microphoneOrder = String(localized: "Microphone order")
-    static let microphoneOrderFooter = String(localized: "Music Fetch listens with the first connected microphone. Drag to reorder.")
-    static let listenTo = String(localized: "Listen to")
-    static let systemOutput = String(localized: "System output")
-    static let notConnected = String(localized: "Not connected")
-    static let outputFooter = String(localized: "When the chosen output isn't connected, the system output is used.")
-    static let inUse = String(localized: "In use")
+    static var settingsAudio: String { AppLocale.string("Audio") }
+    static var microphoneOrder: String { AppLocale.string("Microphone order") }
+    static var microphoneOrderFooter: String { AppLocale.string("Music Fetch listens with the first connected microphone. Drag to reorder.") }
+    static var listenTo: String { AppLocale.string("Listen to") }
+    static var systemOutput: String { AppLocale.string("System output") }
+    static var notConnected: String { AppLocale.string("Not connected") }
+    static var outputFooter: String { AppLocale.string("When the chosen output isn't connected, the system output is used.") }
+    static var inUse: String { AppLocale.string("In use") }
 
     static func moveUp(_ device: String) -> String {
-        String(localized: "Move \(device) up")
+        AppLocale.format("Move %@ up", device)
     }
 
     static func moveDown(_ device: String) -> String {
-        String(localized: "Move \(device) down")
+        AppLocale.format("Move %@ down", device)
     }
 
     static func forget(_ device: String) -> String {
-        String(localized: "Forget \(device)")
+        AppLocale.format("Forget %@", device)
     }
 
     // MARK: Library
 
-    static let filterAll = String(localized: "All")
-    static let filterHeard = String(localized: "Heard")
-    static let filterHummed = String(localized: "Hummed")
-    static let filterLinks = String(localized: "Links")
-    static let filterMixes = String(localized: "Mixes")
-    static let filterPinned = String(localized: "Pinned")
-    static let libraryEmptyTitle = String(localized: "Nothing identified yet")
-    static let libraryEmptyMessage = String(localized: "Songs you identify will show up here.")
-    static let libraryEmptyFiltered = String(localized: "Nothing here yet")
-    static let noPinnedTitle = String(localized: "Nothing pinned yet")
-    static let noPinnedMessage = String(localized: "Pin songs and mixes to keep them here and in the sidebar.")
-    static let pin = String(localized: "Pin")
-    static let unpin = String(localized: "Unpin")
-    static let pinned = String(localized: "Pinned")
-    static let delete = String(localized: "Delete")
-    static let deleteConfirmMessage = String(localized: "The tracklist and its saved audio will be removed.")
+    static var filterAll: String { AppLocale.string("All") }
+    static var filterHeard: String { AppLocale.string("Heard") }
+    static var filterHummed: String { AppLocale.string("Hummed") }
+    static var filterLinks: String { AppLocale.string("Links") }
+    static var filterMixes: String { AppLocale.string("Mixes") }
+    static var filterPinned: String { AppLocale.string("Pinned") }
+    static var libraryEmptyTitle: String { AppLocale.string("Nothing identified yet") }
+    static var libraryEmptyMessage: String { AppLocale.string("Songs you identify will show up here.") }
+    static var libraryEmptyFiltered: String { AppLocale.string("Nothing here yet") }
+    static var noPinnedTitle: String { AppLocale.string("Nothing pinned yet") }
+    static var noPinnedMessage: String { AppLocale.string("Pin songs and mixes to keep them here and in the sidebar.") }
+    static var pin: String { AppLocale.string("Pin") }
+    static var unpin: String { AppLocale.string("Unpin") }
+    static var pinned: String { AppLocale.string("Pinned") }
+    static var delete: String { AppLocale.string("Delete") }
+    static var deleteConfirmMessage: String { AppLocale.string("The tracklist and its saved audio will be removed.") }
 
     static func deleteConfirmTitle(_ title: String) -> String {
-        String(localized: "Delete “\(title)”?")
+        AppLocale.format("Delete “%@”?", title)
     }
 
     static func sessionsCount(_ count: Int) -> String {
-        String(localized: "\(count) sessions")
+        AppLocale.format("%lld sessions", count)
     }
 
     static func candidatesCount(_ artist: String, _ count: Int) -> String {
-        artist.isEmpty ? String(localized: "\(count) candidates") : String(localized: "\(artist) · \(count) candidates")
+        artist.isEmpty
+            ? AppLocale.format("%lld candidates", count)
+            : AppLocale.format("%1$@ · %2$lld candidates", artist, count)
     }
 
     static func recentAccessibility(_ entry: LibraryEntry) -> String {
         let title = entry.track?.title ?? entry.title
         let artist = entry.track?.artist ?? entry.subtitle ?? ""
-        return artist.isEmpty ? title : String(localized: "\(title) by \(artist)")
+        return artist.isEmpty ? title : AppLocale.format("%1$@ by %2$@", title, artist)
     }
 
     // MARK: Announcements and notifications
 
     static func noMatchAnnouncement(_ reason: NoMatchReason) -> String {
-        reason == .notFound ? noMatch(.notFound) : String(localized: "No match found. \(noMatch(reason))")
+        reason == .notFound ? noMatch(.notFound) : AppLocale.format("No match found. %@", noMatch(reason))
     }
 
     static func notificationTitle(_ track: Track) -> String {
@@ -353,105 +356,107 @@ extension Copy {
 
     // MARK: Providers
 
-    static let providerPanelTitle = String(localized: "Where do you listen?")
-    static let providerPanelMessage = String(localized: "Songs you identify open there. You can change this in Settings.")
-    static let moreProviders = String(localized: "More…")
-    static let skip = String(localized: "Skip")
-    static let providerService = String(localized: "Service")
-    static let customProviderEllipsis = String(localized: "Custom…")
-    static let providerName = String(localized: "Name")
-    static let providerNamePrompt = String(localized: "Name of the app or site")
-    static let providerAddress = String(localized: "Web address")
+    static var providerPanelTitle: String { AppLocale.string("Where do you listen?") }
+    static var providerPanelMessage: String { AppLocale.string("Songs you identify open there. You can change this in Settings.") }
+    static var moreProviders: String { AppLocale.string("More…") }
+    static var skip: String { AppLocale.string("Skip") }
+    static var providerService: String { AppLocale.string("Service") }
+    static var customProviderEllipsis: String { AppLocale.string("Custom…") }
+    static var providerName: String { AppLocale.string("Name") }
+    static var providerNamePrompt: String { AppLocale.string("Name of the app or site") }
+    static var providerAddress: String { AppLocale.string("Web address") }
     static let providerAddressPrompt = "https://example.com/search?q={query}"
-    static let providerAddressHelp = String(localized: "{query} becomes the artist and title. {artist}, {title} and {isrc} work too.")
-    static let providerAddressInvalid = String(localized: "Enter a web address with {query}, {artist}, {title} or {isrc} in it.")
+    static var providerAddressHelp: String { AppLocale.string("{query} becomes the artist and title. {artist}, {title} and {isrc} work too.") }
+    static var providerAddressInvalid: String { AppLocale.string("Enter a web address with {query}, {artist}, {title} or {isrc} in it.") }
 
     // MARK: Settings
 
-    static let settingsGeneral = String(localized: "General")
-    static let settingsServices = String(localized: "Services")
-    static let settingsMelody = String(localized: "Melody")
-    static let settingsStorage = String(localized: "Storage")
-    static let settingsAbout = String(localized: "About")
-    static let openSongsIn = String(localized: "Open songs in")
-    static let showInMenuBar = String(localized: "Show in menu bar")
-    static let launchAtLogin = String(localized: "Launch at login")
-    static let notifyInBackground = String(localized: "Notify when a result arrives in the background")
+    static var settingsGeneral: String { AppLocale.string("General") }
+    static var settingsServices: String { AppLocale.string("Services") }
+    static var settingsMelody: String { AppLocale.string("Melody") }
+    static var settingsStorage: String { AppLocale.string("Storage") }
+    static var settingsAbout: String { AppLocale.string("About") }
+    static var openSongsIn: String { AppLocale.string("Open songs in") }
+    static var language: String { AppLocale.string("Language") }
+    nonisolated static var languageSystem: String { AppLocale.string("Follow system") }
+    static var showInMenuBar: String { AppLocale.string("Show in menu bar") }
+    static var launchAtLogin: String { AppLocale.string("Launch at login") }
+    static var notifyInBackground: String { AppLocale.string("Notify when a result arrives in the background") }
     static let audd = "AudD"
-    static let apiToken = String(localized: "API token")
-    static let auddFooter = String(localized: "Optional. Tried when the free match fails.")
+    static var apiToken: String { AppLocale.string("API token") }
+    static var auddFooter: String { AppLocale.string("Optional. Tried when the free match fails.") }
     static let acrCloud = "ACRCloud"
-    static let acrHumming = String(localized: "ACRCloud humming")
-    static let host = String(localized: "Host")
-    static let accessKey = String(localized: "Access key")
-    static let accessSecret = String(localized: "Access secret")
-    static let acrFooter = String(localized: "Optional. Used for recordings.")
-    static let acrHummingFooter = String(localized: "Optional. A second opinion when you hum.")
-    static let melodyLibrary = String(localized: "Melody library")
+    static var acrHumming: String { AppLocale.string("ACRCloud humming") }
+    static var host: String { AppLocale.string("Host") }
+    static var accessKey: String { AppLocale.string("Access key") }
+    static var accessSecret: String { AppLocale.string("Access secret") }
+    static var acrFooter: String { AppLocale.string("Optional. Used for recordings.") }
+    static var acrHummingFooter: String { AppLocale.string("Optional. A second opinion when you hum.") }
+    static var melodyLibrary: String { AppLocale.string("Melody library") }
     /// The index's learned encoder file.
-    static let melodyModel = String(localized: "Melody model")
-    static let melodyModelNote = String(localized: "Helps recognize more hums.")
-    static let downloadMelodyModel = String(localized: "Download the melody model")
-    static let updateMelodyModel = String(localized: "Update the melody model")
-    static let installed = String(localized: "Installed")
-    static let updated = String(localized: "Updated")
-    static let checkForUpdates = String(localized: "Check for Updates")
-    static let remove = String(localized: "Remove")
-    static let update = String(localized: "Update")
-    static let melodyError = String(localized: "Couldn't download. Check your connection.")
-    static let melodyFooter = String(localized: "Needed to recognize humming, whistling and singing. Stays on this Mac.")
-    static let whileHumming = String(localized: "While humming")
-    static let alsoSearchLyrics = String(localized: "Also search lyrics you sing")
-    static let autoStopAfterPause = String(localized: "Stop automatically")
+    static var melodyModel: String { AppLocale.string("Melody model") }
+    static var melodyModelNote: String { AppLocale.string("Helps recognize more hums.") }
+    static var downloadMelodyModel: String { AppLocale.string("Download the melody model") }
+    static var updateMelodyModel: String { AppLocale.string("Update the melody model") }
+    static var installed: String { AppLocale.string("Installed") }
+    static var updated: String { AppLocale.string("Updated") }
+    static var checkForUpdates: String { AppLocale.string("Check for Updates") }
+    static var remove: String { AppLocale.string("Remove") }
+    static var update: String { AppLocale.string("Update") }
+    static var melodyError: String { AppLocale.string("Couldn't download. Check your connection.") }
+    static var melodyFooter: String { AppLocale.string("Needed to recognize humming, whistling and singing. Stays on this Mac.") }
+    static var whileHumming: String { AppLocale.string("While humming") }
+    static var alsoSearchLyrics: String { AppLocale.string("Also search lyrics you sing") }
+    static var autoStopAfterPause: String { AppLocale.string("Stop automatically") }
 
     /// Under "Also search lyrics you sing": where words are recognized, or why they can't be.
     static func speechNote(_ status: SpeechAccess.Status?, language: String) -> String {
         switch status {
         case .denied:
-            return String(localized: "Speech recognition is off for Music Fetch in System Settings.")
+            return AppLocale.string("Speech recognition is off for Music Fetch in System Settings.")
         case .unsupported:
-            let name = Locale.current.localizedString(forIdentifier: language) ?? language
-            return String(localized: "This Mac can't recognize \(name) speech on its own.")
+            let name = AppLocale.locale.localizedString(forIdentifier: language) ?? language
+            return AppLocale.format("This Mac can't recognize %@ speech on its own.", name)
         default:
-            return String(localized: "Words are recognized on this Mac.")
+            return AppLocale.string("Words are recognized on this Mac.")
         }
     }
-    static let autoStopFooter = String(localized: "After a pause, or as soon as the song is clear.")
-    static let onDisk = String(localized: "On disk")
-    static let cachedAudio = String(localized: "Cached audio")
-    static let clearCache = String(localized: "Clear Cache")
-    static let location = String(localized: "Location")
-    static let showInFinder = String(localized: "Show in Finder")
-    static let licenses = String(localized: "Licenses")
-    static let acknowledgements = String(localized: "Acknowledgements")
-    static let aboutLine = String(localized: "Identifies songs from what you hear, hum or link.")
+    static var autoStopFooter: String { AppLocale.string("After a pause, or as soon as the song is clear.") }
+    static var onDisk: String { AppLocale.string("On disk") }
+    static var cachedAudio: String { AppLocale.string("Cached audio") }
+    static var clearCache: String { AppLocale.string("Clear Cache") }
+    static var location: String { AppLocale.string("Location") }
+    static var showInFinder: String { AppLocale.string("Show in Finder") }
+    static var licenses: String { AppLocale.string("Licenses") }
+    static var acknowledgements: String { AppLocale.string("Acknowledgements") }
+    static var aboutLine: String { AppLocale.string("Identifies songs from what you hear, hum or link.") }
 
     static func melodyInstalled(songs: UInt32, bytes: UInt64) -> String {
-        String(localized: "\(Format.number(songs)) songs · \(Format.bytes(bytes))")
+        AppLocale.format("%1$@ songs · %2$@", Format.number(songs), Format.bytes(bytes))
     }
 
     static func melodyNotInstalled(_ bytes: UInt64?) -> String {
-        guard let bytes else { return String(localized: "Not installed") }
-        return String(localized: "Not installed · \(Format.bytes(bytes))")
+        guard let bytes else { return AppLocale.string("Not installed") }
+        return AppLocale.format("Not installed · %@", Format.bytes(bytes))
     }
 
     static func updateAvailable(_ bytes: UInt64?) -> String {
-        guard let bytes else { return String(localized: "Update available") }
-        return String(localized: "Update available · \(Format.bytes(bytes))")
+        guard let bytes else { return AppLocale.string("Update available") }
+        return AppLocale.format("Update available · %@", Format.bytes(bytes))
     }
 
     static func downloadProgress(fraction: Double, total: UInt64?) -> String {
-        guard let total else { return fraction.formatted(.percent.precision(.fractionLength(0))) }
+        guard let total else { return fraction.formatted(.percent.precision(.fractionLength(0)).locale(AppLocale.locale)) }
         let done = UInt64(Double(total) * min(max(fraction, 0), 1))
-        return String(localized: "\(Format.bytes(done)) of \(Format.bytes(total))")
+        return AppLocale.format("%1$@ of %2$@", Format.bytes(done), Format.bytes(total))
     }
 
     static func clearCacheConfirm(_ size: String) -> String {
-        String(localized: "Clear \(size) of cached audio? Pinned sessions keep their audio.")
+        AppLocale.format("Clear %@ of cached audio? Pinned sessions keep their audio.", size)
     }
 
     static func versionLine(version: String, build: String) -> String {
-        String(localized: "Music Fetch \(version) (\(build))")
+        AppLocale.format("Music Fetch %1$@ (%2$@)", version, build)
     }
 }
 

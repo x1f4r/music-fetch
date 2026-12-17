@@ -12,6 +12,7 @@ import app.musicfetch.engine.EngineHost
 import app.musicfetch.engine.MelodyLibrary
 import app.musicfetch.engine.WaitingRetry
 import app.musicfetch.notify.Notifications
+import app.musicfetch.platform.AppLanguageStore
 import app.musicfetch.platform.CredentialStore
 import app.musicfetch.platform.LowPower
 import app.musicfetch.platform.ProviderPreference
@@ -43,6 +44,10 @@ class MusicFetchApplication :
     /** Process-wide services; created in [onCreate]. */
     lateinit var graph: AppGraph
         private set
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(AppLanguageStore.wrapContext(base))
+    }
 
     override fun onCreate() {
         super.onCreate()

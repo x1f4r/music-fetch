@@ -1,0 +1,4 @@
+"NSMicrophoneUsageDescription" = "Music Fetch 会通过麦克风聆听，以识别正在播放的歌曲或你哼唱的旋律。";
+"NSAudioCaptureUsageDescription" = "Music Fetch 会聆听这台 Mac 上正在播放的音频以识别歌曲。";
+"NSSpeechRecognitionUsageDescription" = "Music Fetch 会在这台 Mac 上将你清唱或念出的歌词转为文字，以搜索对应歌曲。";
+"Identify with Music Fetch" = "使用 Music Fetch 识别";

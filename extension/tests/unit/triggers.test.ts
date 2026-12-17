@@ -6,6 +6,7 @@ import { MockEngine } from '@/src/engine/mock/engine';
 import { sessionNotifierStore, startNotifier, type NotifierApi } from '@/src/notify/notifier';
 import { buildManifest } from '@/src/platform/manifest';
 import { settings, skipProviderPanel } from '@/src/settings/settings';
+import { setLanguage } from '@/src/i18n';
 import { installMenus, MENU, menuItems, type MenuItem } from '@/src/triggers/menus';
 import { followPendingStart, requestStart, startFromShortcut, takePendingStart } from '@/src/triggers/pending';
 import { idleStage } from '@/src/models/stage';
@@ -137,6 +138,15 @@ describe('shortcuts and context menus', () => {
     expect(created.map((i) => i.title)).toEqual(['Identify music in this tab', 'Identify this link', 'Identify this audio', 'Identify this video']);
     expect(menuItems().every((i) => i.documentUrlPatterns?.every((p) => p.startsWith('http')))).toBe(true);
     expect(await installMenus(undefined)).toBe(0);
+
+    setLanguage('zh-CN');
+    try {
+      created.length = 0;
+      await installMenus(api);
+      expect(created[0]!.title).toBe('识别此标签页中的音乐');
+    } finally {
+      setLanguage('en');
+    }
   });
 
   it('declares the commands for both browsers', () => {

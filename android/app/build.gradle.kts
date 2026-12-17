@@ -89,6 +89,13 @@ android {
             useLegacyPackaging = true
         }
     }
+
+    bundle {
+        language {
+            // Keep every bundled language available for the in-app language switcher.
+            enableSplit = false
+        }
+    }
 }
 
 chaquopy {

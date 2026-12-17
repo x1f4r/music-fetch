@@ -24,6 +24,7 @@ nonisolated struct DemoState: Sendable {
     var appearance: String?
     var reduceMotion = false
     var inspector: Bool?
+    var language: AppLanguage?
     /// Laid out in a window that is never shown (`-MFRender`): no activation, no
     /// window moves, no Settings window.
     var offscreen = false
@@ -48,6 +49,7 @@ nonisolated struct DemoState: Sendable {
         state.appearance = defaults.string(forKey: "MFAppearance")?.lowercased()
         state.reduceMotion = defaults.bool(forKey: "MFReduceMotion")
         state.inspector = defaults.object(forKey: "MFInspector") != nil ? defaults.bool(forKey: "MFInspector") : nil
+        state.language = defaults.string(forKey: "MFLanguage").flatMap(AppLanguage.init(rawValue:))
         return state
     }
 

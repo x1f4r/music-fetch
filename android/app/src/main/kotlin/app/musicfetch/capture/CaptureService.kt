@@ -12,6 +12,7 @@ import androidx.core.app.ServiceCompat
 import app.musicfetch.appGraph
 import app.musicfetch.core.CaptureSource
 import app.musicfetch.notify.Notifications
+import app.musicfetch.platform.AppLanguageStore
 
 /**
  * Foreground service that keeps microphone or phone-audio capture alive while the user is in
@@ -21,6 +22,10 @@ import app.musicfetch.notify.Notifications
 class CaptureService : Service() {
     private val controller: ListenController get() = appGraph.listen
     private var released = false
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLanguageStore.wrapContext(newBase))
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 

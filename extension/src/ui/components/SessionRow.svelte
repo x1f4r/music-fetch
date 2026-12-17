@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { LibraryEntry } from '../../engine/types';
-  import { t } from '../../i18n';
+  import { getLanguage, t } from '../../i18n';
   import { kindIcon, rowSubtitle, rowTime } from '../../models/library';
   import { text } from '../format';
   import Artwork from './Artwork.svelte';
@@ -43,7 +43,7 @@
   }: Props = $props();
 
   const subtitle = $derived(text(rowSubtitle(entry, candidateCount)));
-  const time = $derived(text(rowTime(entry, now, inDaySection)));
+  const time = $derived(text(rowTime(entry, now, inDaySection, getLanguage())));
   const failed = $derived(entry.status === 'NoMatch' || entry.status === 'Failed');
 
   // Touch: a long press selects (extension plan §5.7); the click that follows is swallowed.

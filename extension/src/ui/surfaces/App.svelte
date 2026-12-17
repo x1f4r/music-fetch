@@ -3,6 +3,7 @@
   import type { EngineClient } from '../../engine/client';
   import { libraryQuery, type LibraryEntry } from '../../engine/types';
   import { t } from '../../i18n';
+  import { i18nState } from '../../i18n/reactive.svelte';
   import { isMixEntry } from '../../models/library';
   import { loadProviderSettings, watchProviderSettings, type ProviderSettings } from '../../settings/settings';
   import DetailsColumn from '../components/DetailsColumn.svelte';
@@ -80,6 +81,7 @@
   </a>
 {/snippet}
 
+{#key i18nState.language}
 <div class="app" class:bare class:narrow bind:clientWidth={width}>
   {#if !bare && !narrow}
     <nav class="sidebar" aria-label={t('nav.main')}>
@@ -140,3 +142,4 @@
     </nav>
   {/if}
 </div>
+{/key}

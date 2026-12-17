@@ -17,13 +17,15 @@ nonisolated enum Licenses {
         return entries
     }
 
-    static let acknowledgements = [
-        "Shazam-compatible fingerprints are generated on this Mac by a clean-room implementation.",
-        "Song metadata, artwork and previews come from Deezer and the iTunes Search API.",
-        "Lyrics come from LRCLIB.",
-        "Links are read with yt-dlp, run by the bundled Python and QuickJS.",
-        "Pitch tracking uses the SwiftF0 model.",
-    ]
+    static var acknowledgements: [String] {
+        [
+            AppLocale.string("Shazam-compatible fingerprints are generated on this Mac by a clean-room implementation."),
+            AppLocale.string("Song metadata, artwork and previews come from Deezer and the iTunes Search API."),
+            AppLocale.string("Lyrics come from LRCLIB."),
+            AppLocale.string("Links are read with yt-dlp, run by the bundled Python and QuickJS."),
+            AppLocale.string("Pitch tracking uses the SwiftF0 model."),
+        ]
+    }
 
     /// Sections of a THIRD_PARTY_NOTICES.md: "## Title", prose, then a fenced license.
     static func parseNotices(_ markdown: String) -> [Entry] {

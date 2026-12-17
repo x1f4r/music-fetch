@@ -28,7 +28,7 @@ export function dayLabel(ms: number, now: number, locale?: string): Message | st
   return new Date(ms).toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', ...(sameYear ? {} : { year: 'numeric' }) });
 }
 
-export function librarySections(entries: readonly LibraryEntry[], now: number, options: { pinnedSection?: boolean } = {}): LibrarySection[] {
+export function librarySections(entries: readonly LibraryEntry[], now: number, options: { pinnedSection?: boolean; locale?: string } = {}): LibrarySection[] {
   const sorted = [...entries].sort((a, b) => b.created_at_ms - a.created_at_ms);
   const sections: LibrarySection[] = [];
   const pinnedSection = options.pinnedSection ?? true;
@@ -41,7 +41,7 @@ export function librarySections(entries: readonly LibraryEntry[], now: number, o
     const id = `day-${dayStart(entry.created_at_ms)}`;
     let section = sections.at(-1);
     if (!section || section.id !== id) {
-      section = { id, label: dayLabel(entry.created_at_ms, now), pinned: false, entries: [] };
+      section = { id, label: dayLabel(entry.created_at_ms, now, options.locale), pinned: false, entries: [] };
       sections.push(section);
     }
     section.entries.push(entry);

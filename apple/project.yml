@@ -8,6 +8,10 @@ options:
   deploymentTarget:
     macOS: "15.0"
   developmentLanguage: en
+  knownRegions:
+    - en
+    - zh-Hans
+    - Base
   createIntermediateGroups: true
   groupSortPosition: top
   xcodeVersion: "26.0"

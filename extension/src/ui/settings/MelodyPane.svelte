@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { t } from '../../i18n';
+  import { getLanguage, t } from '../../i18n';
   import { settings } from '../../settings/settings';
   import { useSurface } from '../context';
   import type { MelodyController } from './melody.svelte';
@@ -38,7 +38,7 @@
         <span class="sub">{t('melody.status.updateAvailable', mb(view.bytes))}</span>
       {:else if view.phase === 'installed'}
         <span class="sub tnum">
-          {view.updated ? t('melody.status.installedDate', view.songs.toLocaleString(), mb(view.bytes), view.updated) : t('melody.status.installed', view.songs.toLocaleString(), mb(view.bytes))}
+          {view.updated ? t('melody.status.installedDate', view.songs.toLocaleString(getLanguage()), mb(view.bytes), view.updated) : t('melody.status.installed', view.songs.toLocaleString(getLanguage()), mb(view.bytes))}
         </span>
         {#if view.check === 'failed'}<span class="sub problem" role="status">{t('melody.checkFailed')}</span>{/if}
       {:else if view.phase === 'none'}

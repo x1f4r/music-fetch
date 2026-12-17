@@ -2,12 +2,14 @@ package app.musicfetch.capture
 
 import android.annotation.SuppressLint
 import android.app.PendingIntent
+import android.content.Context
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import app.musicfetch.R
 import app.musicfetch.appGraph
 import app.musicfetch.core.CaptureSource
+import app.musicfetch.platform.AppLanguageStore
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
@@ -21,6 +23,10 @@ import kotlinx.coroutines.launch
 abstract class ListenTileService : TileService() {
     protected abstract val source: CaptureSource
     private var watcher: Job? = null
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLanguageStore.wrapContext(newBase))
+    }
 
     override fun onStartListening() {
         super.onStartListening()

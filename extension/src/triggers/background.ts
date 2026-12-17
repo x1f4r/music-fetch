@@ -18,7 +18,7 @@ import { Triggers, type MenuClick, type TriggerEngine, type TriggerTab } from '.
  * engine connection, starts the session and closes it again (sessions outlive their
  * pages). Firefox: the host lives in this event page and is called directly.
  */
-export function startTriggers(options: { host: EngineHost | null; notifier: Notifier }): Triggers {
+export function startTriggers(options: { host: EngineHost | null; notifier: Notifier; languageReady: Promise<void> }): { refreshMenus(): void } {
   const api = browser as unknown as {
     contextMenus?: MenusApi & { onClicked: { addListener(cb: (info: MenuClick, tab?: TriggerTab) => void): void } };
     menus?: MenusApi & { onClicked: { addListener(cb: (info: MenuClick, tab?: TriggerTab) => void): void } };
@@ -44,10 +44,12 @@ export function startTriggers(options: { host: EngineHost | null; notifier: Noti
 
   browser.commands?.onCommand.addListener((command: string, tab?: TriggerTab) => void triggers.command(command, tab));
   menus?.onClicked.addListener((info, tab) => void triggers.menu(info, tab));
-  browser.runtime.onInstalled.addListener(() => void installMenus(menus).catch((error: unknown) => console.warn('menus', error)));
-  browser.runtime.onStartup?.addListener(() => void installMenus(menus).catch(() => undefined));
+  // The browser keeps the titles, so they are written in the chosen language and again when it changes.
+  const refreshMenus = () => void options.languageReady.then(() => installMenus(menus)).catch((error: unknown) => console.warn('menus', error));
+  browser.runtime.onInstalled.addListener(refreshMenus);
+  browser.runtime.onStartup?.addListener(refreshMenus);
   exposeForTests(triggers);
-  return triggers;
+  return { refreshMenus };
 }
 
 /** Live "This tab" and links, always with auto-stop: there is no Stop button to press. */

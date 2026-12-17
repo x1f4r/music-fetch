@@ -1,5 +1,6 @@
 import type { EngineClient } from '../../engine/client';
 import type { MelodyIndexStatus } from '../../engine/types';
+import { getLanguage } from '../../i18n';
 import { MELODY_DOWNLOAD_BYTES } from '../listen.svelte';
 
 /**
@@ -52,7 +53,7 @@ export function melodyView(status: MelodyIndexStatus | null, extra: { downloadin
     phase: 'installed',
     songs: status.song_count,
     bytes: status.size_bytes,
-    updated: indexDate(status.version),
+    updated: indexDate(status.version, undefined, getLanguage()),
     encoder: Boolean(status.encoder_installed),
     check: extra.check,
   };

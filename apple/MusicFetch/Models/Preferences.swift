@@ -12,6 +12,7 @@ nonisolated enum PreferenceKey {
     static let legacyDefaultService = "defaultService"
     static let showMenuBarExtra = "showMenuBarExtra"
     static let notifyInBackground = "notifyInBackground"
+    static let appLanguage = "appLanguage"
     static let searchSungLyrics = "searchSungLyrics"
     /// Settings › Melody › "Stop automatically" (`ListenOptions.autoStop`): after a pause,
     /// or as soon as the melody search is sure.

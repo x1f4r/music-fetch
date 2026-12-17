@@ -4,6 +4,7 @@ import { BackgroundNotifications } from '@/src/engine/host-activity';
 import type { HostApi } from '@/src/engine/host-core';
 import { startFirefoxHost } from '@/src/engine/host-firefox';
 import { injectAgent, resolveTab, tabStream } from '@/src/engine/host-tabs';
+import { setLanguage } from '@/src/i18n';
 import { RpcClient, type PortLike } from '@/src/messaging/bus';
 import { onControl } from '@/src/messaging/control';
 import { HOST_PORT } from '@/src/messaging/protocol';
@@ -22,6 +23,11 @@ import { startTriggers } from '@/src/triggers/background';
  * documents.
  */
 export default defineBackground(() => {
+  setLanguage('auto');
+  const languageReady = settings.language.getValue().then(
+    (lang) => void setLanguage(lang),
+    () => undefined,
+  );
   const firefox = import.meta.env.FIREFOX;
   const host = firefox ? startFirefoxHost() : null;
 
@@ -44,7 +50,11 @@ export default defineBackground(() => {
   notifications.listenToClicks();
   host?.onActivity((activity) => notifications.report(activity));
   // Shortcuts and context menus: identify without opening a surface (X7).
-  startTriggers({ host, notifier: notifications.notifier });
+  const triggers = startTriggers({ host, notifier: notifications.notifier, languageReady });
+  settings.language.watch((lang) => {
+    setLanguage(lang);
+    triggers.refreshMenus();
+  });
 
   onControl({
     'mf:host.ensure': async () => {
