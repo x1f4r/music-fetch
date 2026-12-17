@@ -43,12 +43,12 @@ nonisolated final class SpeechTranscriberService: SpeechToText {
     /// installed yet, so the first hum doesn't wait for it. Errors are ignored.
     static func prepare(language: String) async {
         guard #available(macOS 26, *), !Compat.forcesLegacy else { return }
-        let locale = Locale(identifier: language)
-        guard let match = matchingLocale(locale, in: await SpeechTranscriber.supportedLocales) else { return }
-        let transcriber = makeTranscriber(locale: match)
-        guard await AssetInventory.status(forModules: [transcriber]) < .installed else { return }
+        // The module live transcription runs: about half the languages only have a
+        // `DictationTranscriber`.
+        guard let module = await SpeechAccess.analyzerModule(for: Locale(identifier: language))?.module else { return }
+        guard await AssetInventory.status(forModules: [module]) < .installed else { return }
         do {
-            try await AssetInventory.assetInstallationRequest(supporting: [transcriber])?.downloadAndInstall()
+            try await AssetInventory.assetInstallationRequest(supporting: [module])?.downloadAndInstall()
         } catch {
             Log.speech.info("Speech model download did not finish: \(error.localizedDescription, privacy: .public)")
         }
