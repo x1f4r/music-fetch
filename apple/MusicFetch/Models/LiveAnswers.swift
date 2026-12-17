@@ -28,6 +28,15 @@ nonisolated struct LiveAnswers: Equatable, Sendable {
         row < candidates.count ? candidates[row] : nil
     }
 
+    /// The final list's row for a live answer the user clicked. Enrichment and sung
+    /// lyrics can give a song another identity key than the melody search alone; its
+    /// melody-index id stays.
+    static func row(for answer: Track, in candidates: [Candidate]) -> Candidate? {
+        if let same = candidates.first(where: { $0.track.identityKey == answer.identityKey }) { return same }
+        guard let song = answer.ids["melody"] else { return nil }
+        return candidates.first { $0.track.ids["melody"] == song }
+    }
+
     /// Whether `list` shows anything different from this one: the songs, their order or
     /// their tiers. Score changes alone don't redraw the rows.
     func differs(from other: LiveAnswers) -> Bool {

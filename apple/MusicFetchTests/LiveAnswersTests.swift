@@ -133,6 +133,27 @@ struct LiveAnswersTests {
         #expect(listen.stage == .idle)
     }
 
+    @Test func theClickedSongIsFoundWhenItsIdentityChanged() async throws {
+        let (app, session) = try await humming()
+        let listen = app.listen!
+        // The melody search knows songs by their index id; enrichment adds an ISRC.
+        var interim = DemoFixtures.liveLists[1]
+        var final = DemoFixtures.candidates
+        for index in 0..<2 {
+            interim[index].track.ids["melody"] = "\(index + 1)"
+            interim[index].track.identityKey = "dz::\(index + 1)"
+            final[index].track.ids["melody"] = "\(index + 1)"
+            final[index].track.identityKey = "isrc::TEST\(index + 1)"
+        }
+        session.emit(.candidates(candidates: interim, isFinal: false))
+        try await until { listen.liveAnswers.candidates.count == 2 }
+        listen.choose(try #require(listen.liveAnswers.candidate(at: 1)))
+        session.emit(.candidates(candidates: final, isFinal: true))
+        session.emit(.finished(outcome: .candidates(count: UInt32(final.count))))
+        try await until { listen.shown != nil }
+        #expect(listen.shown?.selectedCandidateID == "isrc::TEST2")
+    }
+
     @Test func anEarlyStopByTheEngineEndsCaptureAndShowsTheList() async throws {
         let (app, session) = try await humming()
         let listen = app.listen!

@@ -83,7 +83,7 @@ final class ListenModel {
     @ObservationIgnored private var lastInput: (input: String, mode: AnalyzeMode)?
     @ObservationIgnored private var lastAnnouncedSegments = 0
     /// A live answer the user clicked: selected when the final list arrives.
-    @ObservationIgnored private var chosenAnswer: String?
+    @ObservationIgnored private var chosenAnswer: Track?
 
     init(app: AppModel) {
         self.app = app
@@ -397,7 +397,7 @@ final class ListenModel {
     /// A live answer clicked while humming: stop and select it among the final matches.
     func choose(_ answer: Candidate) {
         guard stage == .listening else { return }
-        chosenAnswer = answer.track.identityKey
+        chosenAnswer = answer.track
         stop()
     }
 
@@ -522,8 +522,8 @@ final class ListenModel {
                 announce(Copy.found(track))
                 app.sessionFinished(model)
             case .candidates:
-                if let chosen = chosenAnswer, model.candidates.contains(where: { $0.track.identityKey == chosen }) {
-                    model.selectedCandidateID = chosen
+                if let chosen = chosenAnswer, let row = LiveAnswers.row(for: chosen, in: model.candidates) {
+                    model.selectedCandidateID = row.track.identityKey
                 }
                 chosenAnswer = nil
                 stage = .idle
