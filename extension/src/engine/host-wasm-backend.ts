@@ -106,8 +106,13 @@ interface WasmEngine {
   close(): Promise<void>;
 }
 
-/** Where the published melody index manifest lives (the apps use the same one). */
-export const MELODY_INDEX_MANIFEST = 'https://github.com/x1f4r/music-fetch/releases/download/melody-index-2/manifest.json';
+/**
+ * The published melody index manifests (docs/CORE_API.md "Melody index"): the phone tier
+ * on Android, the large tier on desktops (as the Mac app).
+ */
+export function melodyIndexManifest(android: boolean): string {
+  return `https://github.com/x1f4r/music-fetch/releases/download/melody-index-2/manifest-${android ? 'android' : 'mac'}.json`;
+}
 /** Media shorter than this without "Mix" gets survey windows, not a listen-through (plan §2.4). */
 const LONG_MEDIA_MS = 15 * 60_000;
 /** Survey windows: the core's first probes (50 %, 20 %, 80 %) of 12 s, with a second each side. */
@@ -151,11 +156,15 @@ export function pageMedia(url: string, page: PageContext | null): PageMedia {
   };
 }
 
+/** Windows end this far before the media does (players stop short of their end). */
+const SURVEY_END_MARGIN_MS = 1_000;
+
 /** Survey windows for a song of `durationMs`, in media ms. */
 export function surveyWindows(durationMs: number): [number, number][] {
-  const len = Math.min(SURVEY_WINDOW_MS, durationMs);
+  const last = Math.max(0, durationMs - SURVEY_END_MARGIN_MS);
+  const len = Math.min(SURVEY_WINDOW_MS, last);
   return SURVEY_FRACTIONS.map((f) => {
-    const start = Math.max(0, Math.min(durationMs - len, Math.round(durationMs * f - len / 2)));
+    const start = Math.max(0, Math.min(last - len, Math.round(durationMs * f - len / 2)));
     return [start, start + len] as [number, number];
   });
 }
@@ -243,7 +252,7 @@ export class WasmBackend implements EngineBackend {
     backend.engine = await wasm.Engine.create(
       {
         app_version: import.meta.env?.MODE === 'test' ? '1.1.0' : browserVersion(),
-        melody_index_manifest_url: MELODY_INDEX_MANIFEST,
+        melody_index_manifest_url: melodyIndexManifest(env.android),
         low_power: env.lowPower,
         ...config,
       },

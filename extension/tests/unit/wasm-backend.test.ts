@@ -94,7 +94,7 @@ describe.skipIf(!built)('the wasm engine behind the backend', () => {
     module.initSync({ module: readFileSync(binary) });
     wasm = module;
     stub = await startStubRecognizer(module.Engine);
-  });
+  }, 120_000);
 
   afterAll(async () => {
     await backend?.shutdown();
@@ -119,6 +119,23 @@ describe.skipIf(!built)('the wasm engine behind the backend', () => {
     const [entry] = await backend.library({ kinds: [], search: null, pinned_only: false, limit: 1, offset: 0 });
     expect(entry).toMatchObject({ id, kind: 'SystemAudio', status: 'Matched', title: 'Alpha Signal' });
     expect(await backend.activeSessions()).toEqual([]);
+  }, 90_000);
+
+  it('hears the pure test tones from a microphone in Auto mode as whistling', async () => {
+    // What the real engine does with the fake microphone of the e2e tests: an impression,
+    // and with no melody index installed, no answer.
+    const id = await backend.startLive('Microphone', 'Auto', { auto_stop: true }, { kind: 'mic', sampleRate: RATE, label: 'test', directive: null });
+    const audio = renderSong(B!, RATE, 14_000, 1_000);
+    for (let i = 0, seq = 0; i < audio.length; i += 960, seq++) {
+      backend.pushPcm(id, { samples: audio.subarray(i, i + 960), sampleRate: RATE, speed: 1, mediaMs: null, wallMs: 0, continuous: true, seq });
+      if (seq % 10 === 0) await new Promise((r) => setTimeout(r, 0));
+    }
+    await backend.finishSession(id);
+    const stream = await ended(id);
+    expect(checkEventContract(stream)).toEqual([]);
+    const notices = stream.flatMap((e) => (typeof e === 'object' && 'Notice' in e ? [e.Notice.notice] : []));
+    expect(notices).toContain('ImpressionDetected');
+    expect(notices).toContain('MelodyIndexMissing');
   }, 90_000);
 
   it('analyzes a page it captures at 4× as a mix of three songs, with its tracklist', async () => {
@@ -160,7 +177,8 @@ describe.skipIf(!built)('the wasm engine behind the backend', () => {
 
   it('plans survey windows and reads the page facts as hints', () => {
     expect(surveyWindows(240_000)).toEqual([[113_000, 127_000], [41_000, 55_000], [185_000, 199_000]]);
-    expect(surveyWindows(10_000)).toEqual([[0, 10_000], [0, 10_000], [0, 10_000]]);
+    expect(surveyWindows(32_000)).toEqual([[9_000, 23_000], [0, 14_000], [17_000, 31_000]]);
+    expect(surveyWindows(10_000)).toEqual([[0, 9_000], [0, 9_000], [0, 9_000]]);
     const page = pageMedia('https://example.com/v', {
       tab_id: 3,
       url: 'https://example.com/v',
