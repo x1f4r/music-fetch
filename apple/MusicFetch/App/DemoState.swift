@@ -113,8 +113,15 @@ nonisolated struct DemoState: Sendable {
         // Screenshots show the window in front, active when the system allows it.
         if !isTest, !offscreen {
             applyAppearance()
-            NSApp.activate()
-            NSApp.windows.filter(\.isVisible).forEach { $0.orderFrontRegardless() }
+            #if DEBUG
+            let managedSession = DemoSessionHost.isActive
+            #else
+            let managedSession = false
+            #endif
+            if !managedSession {
+                NSApp.activate()
+                NSApp.windows.filter(\.isVisible).forEach { $0.orderFrontRegardless() }
+            }
         }
         let mainWindow = offscreen ? nil : Self.mainWindow()
         if let windowSize, let window = mainWindow {
@@ -353,7 +360,7 @@ nonisolated struct DemoState: Sendable {
 
             if sizeOK && sig == lastSignature {
                 stableFrames += 1
-                if stableFrames >= 2 { return }
+                if stableFrames >= 1 { return }
             } else {
                 stableFrames = 0
                 lastSignature = sig
@@ -431,8 +438,6 @@ final class DemoSessionHost {
     @ObservationIgnored private let portFile: URL
     @ObservationIgnored private var listenFD: Int32 = -1
     @ObservationIgnored private var positioned = false
-    @ObservationIgnored private var savedOpenSettingsAction: (() -> Void)?
-    @ObservationIgnored private var savedOpenMainWindowAction: (() -> Void)?
 
     static func createIfActive() -> DemoSessionHost? {
         guard let token else { return nil }
@@ -492,9 +497,7 @@ final class DemoSessionHost {
         let portURL = portFile
         Task { @MainActor [weak self] in
             guard let self else { return }
-            await DemoState.waitUntil(timeout: .seconds(10)) {
-                DemoState.mainWindow() != nil && self.app.openSettingsAction != nil
-            }
+            await DemoState.waitUntil(timeout: .seconds(10)) { DemoState.mainWindow() != nil }
             try? Data("\(port)\n".utf8).write(to: portURL, options: .atomic)
             DispatchQueue.global(qos: .userInteractive).async { [weak self] in
                 self?.acceptLoop(listenFD: fd)
@@ -627,10 +630,6 @@ final class DemoSessionHost {
 
         // 1. Cleanly tear down the previous state's sheets, alerts, running sessions and Settings window.
         let previous = app
-        let openSettingsAction = previous.openSettingsAction ?? self.savedOpenSettingsAction
-        let openMainWindowAction = previous.openMainWindowAction ?? self.savedOpenMainWindowAction
-        if let openSettingsAction { self.savedOpenSettingsAction = openSettingsAction }
-        if let openMainWindowAction { self.savedOpenMainWindowAction = openMainWindowAction }
         previous.prepareForTermination()
         previous.lyricSearch?.cancel()
         previous.showProviderPanel = false
@@ -638,8 +637,20 @@ final class DemoSessionHost {
         previous.microphonePrePromptSource = nil
         previous.deleteConfirmation = nil
         previous.exportError = nil
-        previous.libraryPath = []
-        previous.library.selection = []
+
+        // On macOS 15, destroying NavigationSplitView via .id(generation) while LibraryView's
+        // .searchable toolbar item is mounted crashes AppKit's NSToolbar teardown. Leave
+        // .library and flush one frame first so the search field unmounts cleanly.
+        if previous.route == .library {
+            previous.libraryPath = []
+            previous.library.selection = []
+            previous.route = .listen
+            CATransaction.flush()
+            try? await Task.sleep(for: .milliseconds(16))
+        } else {
+            previous.libraryPath = []
+            previous.library.selection = []
+        }
 
         let mainWindow = DemoState.mainWindow()
         if !isSettings {
@@ -693,8 +704,7 @@ final class DemoSessionHost {
             mainWindow.orderFrontRegardless()
         }
 
-        // 3. Build a brand-new AppModel, preserve scene actions, and start it directly while
-        // keeping NavigationSplitView/NSToolbar mounted for fast in-place updates.
+        // 3. Build a brand-new AppModel and remount RootView so .task runs start() cleanly.
         var demo = DemoState(name: state)
         demo.windowSize = CGSize(width: width, height: height)
         demo.appearance = dark ? "dark" : "light"
@@ -703,22 +713,21 @@ final class DemoSessionHost {
         demo.inspector = inspector
 
         let next = AppModel(demo: demo)
-        next.openSettingsAction = openSettingsAction
-        next.openMainWindowAction = openMainWindowAction
-        next.windowWidthChanged(CGFloat(width), sidebarShown: true)
         app = next
         generation += 1
 
-        // 4. Start the new AppModel directly (RootView stays mounted without re-running .task).
-        await next.start()
-        CATransaction.flush()
-        try? await Task.sleep(for: .milliseconds(16))
+        // 4. Wait for RootView's .task -> next.start() -> DemoState.apply + settleWindow.
+        await DemoState.waitUntil(timeout: .seconds(15)) { next.demoReady }
 
         let captureWindow: NSWindow? = isSettings ? (DemoState.settingsWindow(excluding: mainWindow) ?? mainWindow) : mainWindow
         if let captureWindow {
-            captureWindow.appearance = targetAppearance
-            captureWindow.orderFrontRegardless()
-            CATransaction.flush()
+            if captureWindow.appearance?.name != targetAppearance?.name {
+                captureWindow.appearance = targetAppearance
+            }
+            if isSettings {
+                captureWindow.orderFrontRegardless()
+                CATransaction.flush()
+            }
         }
 
         var framePayload: RectPayload?
@@ -789,8 +798,6 @@ final class DemoSessionHost {
         if let mainWindow {
             await DemoState.settleWindow(mainWindow, expectedSize: nil)
         }
-        CATransaction.flush()
-        try? await Task.sleep(for: .milliseconds(16))
         var framePayload: RectPayload?
         if let mainWindow, let primaryScreen = NSScreen.screens.first ?? mainWindow.screen ?? NSScreen.main {
             let f = mainWindow.frame

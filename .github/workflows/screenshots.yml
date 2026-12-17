@@ -5,6 +5,14 @@ name: Screenshots
 # "screenshots" artifact is a contact sheet: open index.html.
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "apple/**"
+      - "core/**"
+      - "scripts/build-core-apple.sh"
+      - "scripts/screenshot-sheet.py"
+      - ".github/workflows/screenshots.yml"
   pull_request:
     paths:
       - "apple/**"
@@ -36,6 +44,31 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Restore Apple source timestamps
+        run: |
+          python3 - <<'PY'
+          import os, subprocess
+          seen = set()
+          p = subprocess.Popen(
+              ["git", "log", "--format=format:%x00@%ct%x00", "--name-only", "-z", "--", "apple"],
+              stdout=subprocess.PIPE,
+          )
+          ts = None
+          for tok in p.stdout.read().split(b"\0"):
+              tok = tok.lstrip(b"\n")
+              if not tok:
+                  continue
+              if tok.startswith(b"@"):
+                  ts = int(tok[1:])
+                  continue
+              path = tok.decode("utf-8", errors="surrogateescape")
+              if path not in seen and ts is not None and os.path.exists(path):
+                  seen.add(path)
+                  os.utime(path, (ts, ts))
+          p.wait()
+          PY
       # Reuse the universal MusicFetchCore built and cached by CI / macOS app on main
       # (or on this PR) so Screenshots starts immediately with no separate Rust job.
       - name: Restore compiled Apple core
@@ -47,6 +80,22 @@ jobs:
             apple/MusicFetchCore/Sources/MusicFetchCore/MusicFetchCore.swift
             apple/MusicFetchCore/rust-crates.json
           key: apple-core-universal-v1-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**', 'core/vendor/**', 'scripts/build-core-apple.sh', 'scripts/lib/rust-env.sh') }}
+      - name: Restore Apple core cache timestamps
+        if: steps.apple-core-cache.outputs.cache-hit == 'true'
+        run: |
+          ts="$(git log -1 --format=%ct -- core scripts/build-core-apple.sh scripts/lib/rust-env.sh)"
+          python3 -c '
+          import os, sys
+          ts = int(sys.argv[1])
+          for root in ["apple/MusicFetchCore/MfCoreFFI.xcframework", "apple/MusicFetchCore/Sources/MusicFetchCore/MusicFetchCore.swift", "apple/MusicFetchCore/rust-crates.json"]:
+              if os.path.isfile(root):
+                  os.utime(root, (ts, ts))
+              elif os.path.isdir(root):
+                  for dp, _, fns in os.walk(root):
+                      os.utime(dp, (ts, ts))
+                      for fn in fns:
+                          os.utime(os.path.join(dp, fn), (ts, ts))
+          ' "$ts"
       - uses: ./.github/actions/setup-rust
         if: steps.apple-core-cache.outputs.cache-hit != 'true'
         with:
@@ -62,11 +111,21 @@ jobs:
         env:
           MF_CORE_FAST_LINK: "1"
         run: scripts/build-core-apple.sh --archs arm64
+      - name: Restore Swift DerivedData cache
+        id: dd-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            build/DerivedData/Build/Intermediates.noindex
+            build/DerivedData/Build/Products/Debug
+            apple/MusicFetch.xcodeproj
+          key: screenshots-dd-v1-${{ matrix.os }}-${{ hashFiles('apple/project.yml', 'apple/MusicFetch/**', 'apple/MusicFetchTests/**', 'apple/MusicFetchUITests/**', 'core/Cargo.lock', 'core/crates/mfcore/**') }}
+          restore-keys: |
+            screenshots-dd-v1-${{ matrix.os }}-
       - name: Environment
         run: |
           xcodebuild -version
           sw_vers
-          system_profiler SPDisplaysDataType | grep -E 'Resolution|Retina' || true
       - name: XcodeGen and displayplacer
         run: |
           set -euo pipefail
@@ -137,6 +196,22 @@ jobs:
           jsons="$(find build/shots -maxdepth 1 -name '*.json' | wc -l | tr -d ' ')"
           echo "Collected $pngs PNGs and $jsons geometry JSONs"
           test "$pngs" -ge 86 && test "$jsons" -ge 62
+      - name: Prune DerivedData for cache
+        if: steps.dd-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || steps.dd-cache.outputs.cache-matched-key == '')
+        run: |
+          rm -rf "build/DerivedData/Build/Products/Debug/Music Fetch.app" \
+            "build/DerivedData/Build/Products/Debug/MusicFetchUITests-Runner.app" \
+            build/DerivedData/Build/Products/Debug/libmfcore.a \
+            build/DerivedData/Build/Products/Debug/*.dSYM
+      - name: Save Swift DerivedData cache
+        if: steps.dd-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || steps.dd-cache.outputs.cache-matched-key == '')
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            build/DerivedData/Build/Intermediates.noindex
+            build/DerivedData/Build/Products/Debug
+            apple/MusicFetch.xcodeproj
+          key: screenshots-dd-v1-${{ matrix.os }}-${{ hashFiles('apple/project.yml', 'apple/MusicFetch/**', 'apple/MusicFetchTests/**', 'apple/MusicFetchUITests/**', 'core/Cargo.lock', 'core/crates/mfcore/**') }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:

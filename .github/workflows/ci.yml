@@ -402,7 +402,9 @@ jobs:
             apple/build/downloads
           key: macos-runtime-${{ runner.os }}-${{ hashFiles('scripts/fetch-macos-runtime.sh') }}
           restore-keys: macos-runtime-${{ runner.os }}-
-      - uses: actions/cache@v6
+      - name: Restore Swift Release cache
+        id: macos-swift-cache
+        uses: actions/cache/restore@v6
         with:
           path: |
             apple/build/DerivedData/Build/Intermediates.noindex
@@ -432,6 +434,16 @@ jobs:
           # Keep the Swift intermediates cache lean (dist/Music Fetch.app holds the packaged bundle).
           rm -rf "apple/build/DerivedData/Build/Products/Release/Music Fetch.app" \
             apple/build/DerivedData/Build/Products/Release/*.dSYM
+      - name: Save Swift Release cache
+        if: steps.macos-swift-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || steps.macos-swift-cache.outputs.cache-matched-key == '')
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            apple/build/DerivedData/Build/Intermediates.noindex
+            apple/build/DerivedData/Build/Products/Release
+            apple/build/SourcePackages
+            apple/MusicFetch.xcodeproj
+          key: macos-swift-release-v1-${{ runner.os }}-xcode26.3-${{ hashFiles('apple/**/*.swift', 'apple/project.yml', 'apple/MusicFetchCore/Package.swift') }}
       - name: Verify signature
         run: |
           codesign --verify --deep --strict "dist/Music Fetch.app"

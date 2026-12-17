@@ -109,20 +109,16 @@ final class ScreenshotTests: XCTestCase {
             // The Listen split button's method menu.
             run("result", variant, in: session, windowReady: &windowReady) { app, window, _ in
                 let toolbar = window.toolbars.firstMatch
-                let chevron = toolbar.menuButtons["chevron.down"].firstMatch
-                if chevron.exists {
+                let chevron = toolbar.descendants(matching: .any)
+                    .matching(NSPredicate(format: "identifier == %@ OR label == %@", "chevron.down", "Other Ways to Identify"))
+                    .firstMatch
+                if chevron.waitForExistence(timeout: 2) {
                     chevron.click()
+                } else if let listen = self.toolbarListen(in: window) {
+                    listen.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).click()
                 } else {
-                    let namedChevron = toolbar.descendants(matching: .any)
-                        .matching(NSPredicate(format: "label == %@", "Other Ways to Identify")).firstMatch
-                    if namedChevron.exists {
-                        namedChevron.click()
-                    } else if let listen = self.toolbarListen(in: window) {
-                        listen.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).click()
-                    } else {
-                        XCTFail("result \(variant.name): no toolbar Listen")
-                        return
-                    }
+                    XCTFail("result \(variant.name): no toolbar Listen")
+                    return
                 }
                 let menuItem = app.menuItems["Identify Link…"].firstMatch
                 XCTAssertTrue(menuItem.waitForExistence(timeout: 3), "listen-menu \(variant.name): method menu did not open")
@@ -132,7 +128,9 @@ final class ScreenshotTests: XCTestCase {
             // Back from a result to the stage.
             run("result", variant, in: session, windowReady: &windowReady) { _, window, frame in
                 let back = window.toolbars.firstMatch.buttons["mf.backToStage"].firstMatch
-                XCTAssertTrue(back.waitForExistence(timeout: 3), "result \(variant.name): no back button")
+                let found = back.waitForExistence(timeout: 3)
+                XCTAssertTrue(found, "result \(variant.name): no back button")
+                guard found else { return }
                 back.click()
                 let settled = session.awaitInteraction(expect: "stage")
                 XCTAssertNotNil(settled, "result \(variant.name): back did not return to the stage")
@@ -140,10 +138,11 @@ final class ScreenshotTests: XCTestCase {
             }
             // The sidebar's Listen row returns to the stage too.
             run("result", variant, in: session, windowReady: &windowReady) { _, window, frame in
-                let row = window.outlines.firstMatch.descendants(matching: .any).matching(identifier: "mf.sidebar.listen").firstMatch
-                let target = row.exists ? row : self.element("mf.sidebar.listen", in: window)
-                XCTAssertTrue(target.exists, "result \(variant.name): no Listen row in the sidebar")
-                if target.exists { target.click() }
+                let target = self.element("mf.sidebar.listen", in: window)
+                let found = target.waitForExistence(timeout: 3)
+                XCTAssertTrue(found, "result \(variant.name): no Listen row in the sidebar")
+                guard found else { return }
+                target.click()
                 let settled = session.awaitInteraction(expect: "stage")
                 XCTAssertNotNil(settled, "result \(variant.name): the sidebar's Listen row did not return to the stage")
                 self.saveWindow(settled?.windowFrame ?? frame, fallback: window, "result-sidebar-listen", variant, in: session)
@@ -151,7 +150,9 @@ final class ScreenshotTests: XCTestCase {
             // After no match, a source toggle switches the method without listening.
             run("noMatch", variant, in: session, windowReady: &windowReady) { _, window, frame in
                 let hum = self.element("mf.source.hum", in: window)
-                XCTAssertTrue(hum.waitForExistence(timeout: 3), "noMatch \(variant.name): no Hum toggle")
+                let found = hum.waitForExistence(timeout: 3)
+                XCTAssertTrue(found, "noMatch \(variant.name): no Hum toggle")
+                guard found else { return }
                 hum.click()
                 let settled = session.awaitInteraction(expect: "noMatch-hum")
                 XCTAssertNotNil(settled, "noMatch \(variant.name): Hum toggle did not clear noMatch")
@@ -160,8 +161,9 @@ final class ScreenshotTests: XCTestCase {
             // Clicking a live answer while humming stops and selects it in the final list.
             run("hum-answers", variant, in: session, windowReady: &windowReady) { _, window, frame in
                 let answer = window.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Dancing Queen")).firstMatch
-                XCTAssertTrue(answer.waitForExistence(timeout: 5), "hum-answers \(variant.name): no live answer")
-                guard answer.exists else { return }
+                let found = answer.waitForExistence(timeout: 5)
+                XCTAssertTrue(found, "hum-answers \(variant.name): no live answer")
+                guard found else { return }
                 answer.click()
                 let settled = session.awaitInteraction(expect: "hum-answers-chosen")
                 XCTAssertNotNil(settled, "hum-answers \(variant.name): the final list did not appear")
@@ -170,8 +172,9 @@ final class ScreenshotTests: XCTestCase {
             // "Not Now" on the speech explanation hums without words.
             run("speechPrePrompt", variant, in: session, windowReady: &windowReady) { _, window, frame in
                 let notNow = window.buttons["mf.action.skipSpeech"].firstMatch
-                XCTAssertTrue(notNow.waitForExistence(timeout: 3), "speechPrePrompt \(variant.name): no Not Now")
-                guard notNow.exists else { return }
+                let found = notNow.waitForExistence(timeout: 3)
+                XCTAssertTrue(found, "speechPrePrompt \(variant.name): no Not Now")
+                guard found else { return }
                 notNow.click()
                 let settled = session.awaitInteraction(expect: "speechPrePrompt-notNow")
                 XCTAssertNotNil(settled, "speechPrePrompt \(variant.name): humming did not start after Not Now")
