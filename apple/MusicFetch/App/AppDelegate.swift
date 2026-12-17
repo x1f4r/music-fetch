@@ -50,6 +50,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        #if DEBUG
+        DemoSessionHost.shared?.stop()
+        #endif
         AppModel.shared?.prepareForTermination()
     }
 

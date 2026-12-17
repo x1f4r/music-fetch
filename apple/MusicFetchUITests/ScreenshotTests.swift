@@ -1,3 +1,4 @@
+import Darwin
 import XCTest
 
 /// Screenshots of every demo state (`-MFDemoState`) at several window sizes in light and
@@ -72,6 +73,10 @@ final class ScreenshotTests: XCTestCase {
         let session = DemoSessionClient()
         defer { session.close() }
         for variant in Variant.pair {
+            if session.consecutiveTimeouts >= 3 {
+                XCTFail("Aborting testInteractions after \(session.consecutiveTimeouts) consecutive timeouts")
+                return
+            }
             // The Listen split button's method menu.
             run("result", variant, in: session) { app, window in
                 guard let listen = self.toolbarListen(in: window) else {
@@ -163,10 +168,13 @@ final class ScreenshotTests: XCTestCase {
     // MARK: - Running states
 
     private final class DemoSessionClient {
-        let dir: URL
+        let token: String
+        let portFile: URL
         let app: XCUIApplication
         private var seq = 0
         private var launched = false
+        private var sockFD: Int32 = -1
+        private var recvBuffer = Data()
         private(set) var consecutiveTimeouts = 0
 
         private struct ReadyResponse: Decodable {
@@ -176,31 +184,67 @@ final class ScreenshotTests: XCTestCase {
         }
 
         init() {
-            dir = URL(fileURLWithPath: "/tmp/mf-demo-\(UUID().uuidString)")
-            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            token = UUID().uuidString
+            portFile = URL(fileURLWithPath: "/tmp/mf-demo-port-\(token)")
             app = XCUIApplication()
             app.launchArguments = [
-                "-MFDemoSession", dir.path,
+                "-MFDemoToken", token,
                 "-MFReduceMotion", "YES",
                 "-MFDemoFast", "YES",
                 "-ApplePersistenceIgnoreState", "YES",
             ]
         }
 
-        func ensureLaunched() -> Bool {
-            guard !launched else { return true }
-            app.launch()
-            launched = true
-            let booted = dir.appendingPathComponent("booted")
-            let deadline = Date().addingTimeInterval(30)
-            while !FileManager.default.fileExists(atPath: booted.path), Date() < deadline {
+        func ensureConnected() -> Bool {
+            if sockFD >= 0 { return true }
+            if !launched {
+                app.launch()
+                launched = true
+            }
+            var port: UInt16 = 0
+            let deadline = Date().addingTimeInterval(25)
+            while Date() < deadline {
+                if let text = try? String(contentsOf: portFile, encoding: .utf8),
+                    let p = UInt16(text.trimmingCharacters(in: .whitespacesAndNewlines)), p > 0
+                {
+                    port = p
+                    break
+                }
                 RunLoop.current.run(until: Date().addingTimeInterval(0.01))
             }
-            return FileManager.default.fileExists(atPath: booted.path)
+            guard port > 0 else {
+                consecutiveTimeouts += 1
+                return false
+            }
+            let fd = socket(AF_INET, SOCK_STREAM, 0)
+            guard fd >= 0 else {
+                consecutiveTimeouts += 1
+                return false
+            }
+            var tv = timeval(tv_sec: 25, tv_usec: 0)
+            setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+            setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+            var addr = sockaddr_in()
+            addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+            addr.sin_family = sa_family_t(AF_INET)
+            addr.sin_port = port.bigEndian
+            addr.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
+            let connected = withUnsafePointer(to: &addr) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    Darwin.connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+                }
+            }
+            guard connected == 0 else {
+                Darwin.close(fd)
+                consecutiveTimeouts += 1
+                return false
+            }
+            sockFD = fd
+            return true
         }
 
         func switchTo(_ state: String, _ variant: Variant) -> Bool {
-            guard ensureLaunched() else { return false }
+            guard ensureConnected() else { return false }
             seq += 1
             let payload: [String: Any] = [
                 "seq": seq,
@@ -210,23 +254,38 @@ final class ScreenshotTests: XCTestCase {
                 "dark": variant.dark,
                 "inspector": variant.inspector,
             ]
-            guard let data = try? JSONSerialization.data(withJSONObject: payload) else { return false }
-            let reqFile = dir.appendingPathComponent("request-\(seq).json")
-            let readyFile = dir.appendingPathComponent("ready-\(seq).json")
-            try? data.write(to: reqFile, options: .atomic)
-            DistributedNotificationCenter.default().postNotificationName(
-                Notification.Name("local.musicfetch.demo.request"),
-                object: dir.path,
-                userInfo: nil,
-                deliverImmediately: true
-            )
-            let deadline = Date().addingTimeInterval(25)
-            while !FileManager.default.fileExists(atPath: readyFile.path), Date() < deadline {
-                RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+            guard var data = try? JSONSerialization.data(withJSONObject: payload) else { return false }
+            data.append(0x0A)
+            let writeOK: Bool = data.withUnsafeBytes { raw in
+                guard let base = raw.baseAddress else { return false }
+                var sent = 0
+                while sent < raw.count {
+                    let w = Darwin.write(sockFD, base.advanced(by: sent), raw.count - sent)
+                    if w <= 0 { return false }
+                    sent += w
+                }
+                return true
             }
-            guard let readyData = try? Data(contentsOf: readyFile),
-                let response = try? JSONDecoder().decode(ReadyResponse.self, from: readyData),
-                response.timedOut != true
+            guard writeOK else {
+                resetSocket()
+                consecutiveTimeouts += 1
+                return false
+            }
+            var chunk = [UInt8](repeating: 0, count: 1024)
+            while recvBuffer.firstIndex(of: 0x0A) == nil {
+                let n = Darwin.read(sockFD, &chunk, chunk.count)
+                if n <= 0 {
+                    resetSocket()
+                    consecutiveTimeouts += 1
+                    return false
+                }
+                recvBuffer.append(contentsOf: chunk[0..<n])
+            }
+            guard let newline = recvBuffer.firstIndex(of: 0x0A) else { return false }
+            let line = recvBuffer.prefix(upTo: newline)
+            recvBuffer.removeSubrange(...newline)
+            guard let response = try? JSONDecoder().decode(ReadyResponse.self, from: line),
+                response.seq == seq, response.timedOut != true
             else {
                 consecutiveTimeouts += 1
                 return false
@@ -235,9 +294,17 @@ final class ScreenshotTests: XCTestCase {
             return true
         }
 
+        private func resetSocket() {
+            if sockFD >= 0 {
+                Darwin.close(sockFD)
+                sockFD = -1
+            }
+            recvBuffer.removeAll(keepingCapacity: false)
+        }
+
         func close() {
+            resetSocket()
             if launched { app.terminate() }
-            try? FileManager.default.removeItem(at: dir)
         }
     }
 
@@ -260,9 +327,13 @@ final class ScreenshotTests: XCTestCase {
     }
 
     private func mainWindow(_ app: XCUIApplication, state: String) -> XCUIElement? {
-        let window = app.windows.containing(.any, identifier: "MFDemoReady").firstMatch
+        let windows = app.windows
+        if !state.hasPrefix("settings-"), windows.count == 1 {
+            return windows.firstMatch
+        }
+        let window = windows.containing(.any, identifier: "MFDemoReady").firstMatch
         if window.waitForExistence(timeout: 5) { return window }
-        let first = app.windows.firstMatch
+        let first = windows.firstMatch
         return first.exists ? first : nil
     }
 

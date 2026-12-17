@@ -1,8 +1,10 @@
 import AppKit
+import Darwin
 import Foundation
 import MusicFetchCore
 import Observation
 import QuartzCore
+import Synchronization
 
 /// Deterministic app states for screenshots: launch with `-MFDemoState <state>`.
 /// The app then runs on `FakeEngine` and never touches the real library, and nothing
@@ -369,7 +371,9 @@ nonisolated struct DemoState: Sendable {
 }
 
 #if DEBUG
-/// Single-process demo controller used by `ScreenshotTests` (`-MFDemoSession <dir>`).
+/// Single-process demo controller used by `ScreenshotTests` (`-MFDemoToken <token>`).
+/// Listens on an ephemeral loopback TCP port (`127.0.0.1:0`) and advertises the port
+/// via `/tmp/mf-demo-port-<token>` (read-only for the sandboxed UI test runner).
 /// Only compiled in Debug builds and inactive for normal users.
 @MainActor
 @Observable
@@ -389,35 +393,32 @@ final class DemoSessionHost {
         var timedOut: Bool
     }
 
-    nonisolated static let requestNotification = Notification.Name("local.musicfetch.demo.request")
-
-    nonisolated static let directory: URL? = {
-        UserDefaults.standard.string(forKey: "MFDemoSession").map { URL(fileURLWithPath: $0) }
+    nonisolated static let token: String? = {
+        let value = UserDefaults.standard.string(forKey: "MFDemoToken")
+        return (value?.isEmpty == false) ? value : nil
     }()
 
-    nonisolated static var isActive: Bool { directory != nil }
+    nonisolated static var isActive: Bool { token != nil }
 
     static var shared: DemoSessionHost?
 
     var app: AppModel
     var generation = 0
 
-    @ObservationIgnored private let dir: URL
-    @ObservationIgnored private var nextSeq = 1
-    @ObservationIgnored private var processing = false
-    @ObservationIgnored private var dirFD: Int32 = -1
-    @ObservationIgnored private var watcher: DispatchSourceFileSystemObject?
-    @ObservationIgnored private var observer: NSObjectProtocol?
+    @ObservationIgnored private let token: String
+    @ObservationIgnored private let portFile: URL
+    @ObservationIgnored private var listenFD: Int32 = -1
 
     static func createIfActive() -> DemoSessionHost? {
-        guard let dir = directory else { return nil }
-        let host = DemoSessionHost(dir: dir)
+        guard let token else { return nil }
+        let host = DemoSessionHost(token: token)
         shared = host
         return host
     }
 
-    private init(dir: URL) {
-        self.dir = dir
+    private init(token: String) {
+        self.token = token
+        self.portFile = URL(fileURLWithPath: "/tmp/mf-demo-port-\(token)")
         var initial = DemoState(name: "idle")
         initial.reduceMotion = true
         initial.fast = true
@@ -425,52 +426,113 @@ final class DemoSessionHost {
     }
 
     func start() {
-        observer = DistributedNotificationCenter.default().addObserver(
-            forName: Self.requestNotification, object: dir.path, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.checkForRequest() }
-        }
-        let fd = open(dir.path, O_EVTONLY)
-        if fd >= 0 {
-            dirFD = fd
-            let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: .write, queue: .main)
-            source.setEventHandler { [weak self] in
-                MainActor.assumeIsolated { self?.checkForRequest() }
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else { return }
+        var one: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, socklen_t(MemoryLayout<Int32>.size))
+        var addr = sockaddr_in()
+        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        addr.sin_family = sa_family_t(AF_INET)
+        addr.sin_port = 0
+        addr.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
+        let bindResult = withUnsafePointer(to: &addr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
             }
-            source.setCancelHandler { close(fd) }
-            source.resume()
-            watcher = source
         }
+        guard bindResult == 0, listen(fd, 8) == 0 else {
+            close(fd)
+            return
+        }
+        var bound = sockaddr_in()
+        var len = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let nameResult = withUnsafeMutablePointer(to: &bound) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                getsockname(fd, $0, &len)
+            }
+        }
+        guard nameResult == 0 else {
+            close(fd)
+            return
+        }
+        let port = UInt16(bigEndian: bound.sin_port)
+        listenFD = fd
+
+        let portURL = portFile
         Task { @MainActor [weak self] in
             guard let self else { return }
             await DemoState.waitUntil(timeout: .seconds(10)) { DemoState.mainWindow() != nil }
-            try? Data("ok\n".utf8).write(to: self.dir.appending(path: "booted"), options: .atomic)
-            self.checkForRequest()
-            // Fallback poll in case DNC or vnode notifications are coalesced on the runner.
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(50))
-                self.checkForRequest()
+            try? Data("\(port)\n".utf8).write(to: portURL, options: .atomic)
+            DispatchQueue.global(qos: .userInteractive).async { [weak self] in
+                self?.acceptLoop(listenFD: fd)
             }
         }
     }
 
-    private func checkForRequest() {
-        guard !processing else { return }
-        let file = dir.appending(path: "request-\(nextSeq).json")
-        guard let data = try? Data(contentsOf: file),
-            let request = try? JSONDecoder().decode(Request.self, from: data)
-        else { return }
-        processing = true
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            await self.handle(request)
-            self.nextSeq += 1
-            self.processing = false
-            self.checkForRequest()
+    func stop() {
+        if listenFD >= 0 {
+            close(listenFD)
+            listenFD = -1
+        }
+        try? FileManager.default.removeItem(at: portFile)
+    }
+
+    nonisolated private func acceptLoop(listenFD: Int32) {
+        while true {
+            var clientAddr = sockaddr_in()
+            var clientLen = socklen_t(MemoryLayout<sockaddr_in>.size)
+            let clientFD = withUnsafeMutablePointer(to: &clientAddr) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    accept(listenFD, $0, &clientLen)
+                }
+            }
+            if clientFD < 0 {
+                if errno == EINTR { continue }
+                break
+            }
+            handleClient(fd: clientFD)
+            close(clientFD)
         }
     }
 
-    private func handle(_ request: Request) async {
+    nonisolated private func handleClient(fd: Int32) {
+        var buffer = Data()
+        var chunk = [UInt8](repeating: 0, count: 4096)
+        while true {
+            let n = read(fd, &chunk, chunk.count)
+            if n <= 0 { break }
+            buffer.append(contentsOf: chunk[0..<n])
+            while let newline = buffer.firstIndex(of: 0x0A) {
+                let line = Data(buffer.prefix(upTo: newline))
+                buffer.removeSubrange(...newline)
+                guard !line.isEmpty else { continue }
+                let sem = DispatchSemaphore(value: 0)
+                let replyBox = Mutex(Data())
+                Task { @MainActor in
+                    if let request = try? JSONDecoder().decode(Request.self, from: line) {
+                        let ready = await self.handle(request)
+                        if let encoded = try? JSONEncoder().encode(ready) {
+                            replyBox.withLock { $0 = encoded + Data([0x0A]) }
+                        }
+                    }
+                    sem.signal()
+                }
+                sem.wait()
+                let replyData = replyBox.withLock { $0 }
+                replyData.withUnsafeBytes { raw in
+                    guard let base = raw.baseAddress else { return }
+                    var sent = 0
+                    while sent < raw.count {
+                        let w = write(fd, base.advanced(by: sent), raw.count - sent)
+                        if w <= 0 { break }
+                        sent += w
+                    }
+                }
+            }
+        }
+    }
+
+    private func handle(_ request: Request) async -> Ready {
         // 1. Cleanly tear down the previous state's sheets, alerts, running sessions and Settings window.
         let previous = app
         previous.prepareForTermination()
@@ -529,10 +591,7 @@ final class DemoSessionHost {
         CATransaction.flush()
         try? await Task.sleep(for: .milliseconds(16))
 
-        let ready = Ready(seq: request.seq, isSettings: demo.settingsPane != nil, timedOut: !next.demoReady)
-        if let data = try? JSONEncoder().encode(ready) {
-            try? data.write(to: dir.appending(path: "ready-\(request.seq).json"), options: .atomic)
-        }
+        return Ready(seq: request.seq, isSettings: demo.settingsPane != nil, timedOut: !next.demoReady)
     }
 }
 #endif
