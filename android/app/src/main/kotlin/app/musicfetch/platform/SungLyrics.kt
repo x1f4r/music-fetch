@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.speech.ModelDownloadListener
 import android.speech.RecognitionListener
 import android.speech.RecognitionSupport
 import android.speech.RecognitionSupportCallback
@@ -105,13 +106,49 @@ class SungLyrics(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !isAvailable()) return
         val language = _speechPack.value?.language ?: Locale.getDefault().toLanguageTag()
         main.post {
-            runCatching {
-                val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(appContext)
-                recognizer.triggerModelDownload(recognizerIntent(language))
-                recognizer.destroy()
-                _speechPack.value = _speechPack.value?.copy(state = SpeechPack.State.Downloading)
-            }.onFailure { Log.w(TAG, "speech pack download not started", it) }
+            runCatching { requestDownload(language) }
+                .onSuccess { _speechPack.value = _speechPack.value?.copy(state = SpeechPack.State.Downloading) }
+                .onFailure { Log.w(TAG, "speech pack download not started", it) }
         }
+    }
+
+    /**
+     * The request waits in the recognizer until the speech service is connected, and on Android
+     * 13 and 14 [SpeechRecognizer.destroy] drops what is still waiting: the recognizer is kept
+     * until the service answered (Android 14+) or had ample time to connect.
+     */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun requestDownload(language: String) {
+        val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(appContext)
+        val release = { runCatching { recognizer.destroy() } }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            recognizer.triggerModelDownload(recognizerIntent(language))
+            main.postDelayed({ release() }, DOWNLOAD_REQUEST_MS)
+            return
+        }
+        recognizer.triggerModelDownload(
+            recognizerIntent(language),
+            appContext.mainExecutor,
+            object : ModelDownloadListener {
+                override fun onProgress(completedPercent: Int) = Unit
+
+                override fun onSuccess() {
+                    release()
+                    checkSupport()
+                }
+
+                // The system downloads it later, without telling us.
+                override fun onScheduled() {
+                    release()
+                }
+
+                override fun onError(error: Int) {
+                    Log.i(TAG, "speech pack download failed ($error)")
+                    release()
+                    checkSupport()
+                }
+            },
+        )
     }
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
@@ -453,6 +490,9 @@ class SungLyrics(context: Context) {
         const val RATE = 16_000
         const val MAX_RESULTS = 5
         const val POLL_MS = 200L
+
+        /** How long a download request may wait for the speech service to connect (Android 13). */
+        const val DOWNLOAD_REQUEST_MS = 30_000L
 
         /** How long the recognizer may take after the capture ended (the engine waits 2 s). */
         const val FINAL_TIMEOUT_MS = 1_800L
