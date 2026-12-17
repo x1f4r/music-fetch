@@ -155,7 +155,14 @@ internal fun CandidatesContent(view: SessionView.Candidates, viewModel: SessionV
                     }
                     // Google's song search as a second opinion, unless the answer is Strong.
                     if (isHum && googleAvailable && offersGoogle(view.candidates)) {
-                        TextButton(onClick = { GoogleSongSearch.open(context) }, modifier = Modifier.tag("cand.tryGoogle")) {
+                        TextButton(
+                            onClick = {
+                                // Google listens through the microphone: it must not hear our preview.
+                                PreviewPlayer.stop()
+                                GoogleSongSearch.open(context)
+                            },
+                            modifier = Modifier.tag("cand.tryGoogle"),
+                        ) {
                             Text(stringResource(R.string.action_try_google))
                         }
                     }
