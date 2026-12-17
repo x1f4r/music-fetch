@@ -69,6 +69,20 @@ class SungLyricsTest {
     }
 
     @Test
+    fun `a missing pack or one for another language is checked again`() {
+        val german = SpeechPack("de-DE", SpeechPack.State.Installed)
+        assertFalse(SungLyrics.isStale(german, "de-AT"))
+        // The phone was switched to English: a German pack must not read English words.
+        assertTrue(SungLyrics.isStale(german, "en-US"))
+        assertFalse(german.serves("en-US"))
+        assertTrue(SungLyrics.isStale(null, "de-DE"))
+        // It may have finished downloading since Settings was open.
+        assertTrue(SungLyrics.isStale(SpeechPack("de-DE", SpeechPack.State.Downloading), "de-DE"))
+        assertTrue(SungLyrics.isStale(SpeechPack("de-DE", SpeechPack.State.Available), "de-DE"))
+        assertFalse(SungLyrics.isStale(SpeechPack("fi-FI", SpeechPack.State.Unsupported), "fi-FI"))
+    }
+
+    @Test
     fun `nothing heard is an empty transcript`() {
         val t = SungLyrics.joinSegments(emptyList(), "", "en-US", null, true)
         assertEquals("", t.text)

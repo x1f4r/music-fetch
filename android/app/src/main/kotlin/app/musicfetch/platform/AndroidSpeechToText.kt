@@ -34,7 +34,7 @@ class AndroidSpeechToText(private val sungLyrics: SungLyrics, private val isEnab
         if (pcm.data.isEmpty()) return emptyList()
         val result = CompletableFuture<SungTranscript>()
         // The engine asks in the phone's language; an installed pack of that language reads it.
-        val session = sungLyrics.start(sungLyrics.speechPack.value?.recognizerLanguage ?: language) {
+        val session = sungLyrics.start(sungLyrics.speechPack.value?.takeIf { it.serves(language) }?.recognizerLanguage ?: language) {
             if (it.isFinal) result.complete(it)
         } ?: return emptyList()
         session.writePcm16(pcm.data, pcm.sampleRate)

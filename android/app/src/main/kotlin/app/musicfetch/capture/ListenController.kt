@@ -131,6 +131,7 @@ class ListenController(
                 startedAtWallMs = System.currentTimeMillis(),
             )
         }
+        if (source == CaptureSource.MICROPHONE) sungLyrics.refreshIfStale()
         val intent = Intent(app, CaptureService::class.java).setAction(CaptureService.ACTION_START)
         val started = try {
             ContextCompat.startForegroundService(app, intent)

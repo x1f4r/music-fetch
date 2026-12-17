@@ -49,6 +49,10 @@ data class SpeechPack(
 
     /** The language to give the recognizer, once the pack is there. */
     val recognizerLanguage: String? get() = language.takeIf { state == State.Installed }
+
+    /** Whether this is a pack for the language of [device]; not after the phone's language changed. */
+    fun serves(device: String): Boolean =
+        language.substringBefore('-').equals(device.substringBefore('-'), ignoreCase = true)
 }
 
 /**
@@ -79,7 +83,10 @@ class SungLyrics(context: Context) {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && SpeechRecognizer.isOnDeviceRecognitionAvailable(appContext)
 
     /** False only when the phone's speech pack is known to be missing (not worth starting). */
-    fun mayHaveSpeechPack(): Boolean = _speechPack.value.let { it == null || it.state == SpeechPack.State.Installed }
+    fun mayHaveSpeechPack(): Boolean = currentPack().let { it == null || it.state == SpeechPack.State.Installed }
+
+    /** [speechPack], unless the phone's language changed since it was checked. */
+    private fun currentPack(): SpeechPack? = _speechPack.value?.takeIf { it.serves(Locale.getDefault().toLanguageTag()) }
 
     /**
      * The language to read sung words in: the phone's own when its speech pack is installed,
@@ -88,7 +95,16 @@ class SungLyrics(context: Context) {
      */
     fun language(): String {
         val device = Locale.getDefault().toLanguageTag()
-        return _speechPack.value?.recognizerLanguage ?: device
+        return currentPack()?.recognizerLanguage ?: device
+    }
+
+    /**
+     * [refresh] when what is known may be out of date: the pack was missing or downloading, or
+     * the phone's language changed. Called before a listen, so a pack that finished downloading
+     * is used without opening Settings again.
+     */
+    fun refreshIfStale() {
+        if (isStale(_speechPack.value, Locale.getDefault().toLanguageTag())) refresh()
     }
 
     /** Ask the recognizer which speech packs it has (Android 13+). Any thread. */
@@ -104,7 +120,7 @@ class SungLyrics(context: Context) {
      */
     fun downloadSpeechPack() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !isAvailable()) return
-        val language = _speechPack.value?.language ?: Locale.getDefault().toLanguageTag()
+        val language = currentPack()?.language ?: Locale.getDefault().toLanguageTag()
         main.post {
             runCatching { requestDownload(language) }
                 .onSuccess { _speechPack.value = _speechPack.value?.copy(state = SpeechPack.State.Downloading) }
@@ -481,6 +497,10 @@ class SungLyrics(context: Context) {
             match(supported)?.let { return SpeechPack(it, SpeechPack.State.Available) }
             return SpeechPack(device, SpeechPack.State.Unsupported)
         }
+
+        /** Whether [pack] has to be checked again before a listen on a phone set to [device]. */
+        fun isStale(pack: SpeechPack?, device: String): Boolean = pack == null || !pack.serves(device) ||
+            pack.state == SpeechPack.State.Available || pack.state == SpeechPack.State.Downloading
 
         fun recognizerIntent(language: String): Intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
