@@ -192,6 +192,7 @@ fn engine_in_with(
         shazam_policy: Some(policy),
         call_budget: Some(CallBudget::new(1000.0, Duration::from_millis(1))),
         offline_catalog: true,
+        ..EngineOptions::default()
     };
     let engine = Engine::with_options(config, None, None, speech, options).expect("engine");
     Fixture { engine, dir: TempDir(dir) }
@@ -614,6 +615,33 @@ fn progressive_search_answers_while_humming_and_stops_when_confident() {
     let seconds = recording_seconds(&fx, &session.id());
     assert!(seconds < 12.0, "{seconds}");
     assert!(!notices(&events).contains(&Notice::KeepGoing));
+    // The search that stopped the capture is the answer, though the hum went on while it ran.
+    let last = &interim[interim.len() - 1][0];
+    assert!(finals[0][0].score == last.score && finals[0][0].alignment == last.alignment, "searched again");
+}
+
+#[test]
+fn humming_uses_the_installed_encoder() {
+    let server = shazam_server(NO_MATCH_JSON);
+    let plain = engine_with_hum_index(&server);
+    let melody = melody_dir(&plain);
+    let index = std::fs::read(melody.join("melody-index.mfi")).unwrap();
+    std::fs::write(melody.join("melody-encoder.mfe"), encoder_for(&index)).unwrap();
+    let home = plain.dir.0.clone();
+    let Fixture { engine, dir } = plain;
+    drop(engine);
+    let fx = engine_in(home, &server, "/manifest.json", Duration::from_secs(5));
+    std::mem::forget(dir);
+    assert!(fx.engine.melody_index_status().encoder_installed);
+    let recorder = Arc::new(Recorder::default());
+    let options = ListenOptions { auto_stop: true, live_candidates: true, ..ListenOptions::default() };
+    let session =
+        fx.engine.start_listening_with(CaptureSource::Microphone, ListenMode::Hum, options, recorder.clone()).unwrap();
+    feed(&session, &hum(25.0), 16_000, 1);
+    let events = recorder.wait_terminal();
+    assert!(matches!(check_contract(&events), SessionEvent::Finished { outcome: Outcome::Candidates { .. } }));
+    let finals = candidate_lists(&events, true);
+    assert_eq!(finals[0][0].track.title, "Hummed Tune", "{finals:?}");
 }
 
 #[test]

@@ -98,7 +98,7 @@ impl EncoderBudget {
             window_neighbours: 1000,
             songs: 200,
             pooling: Pooling::Sum,
-            hints: HintOptions { offsets: vec![(1.0, -20.0), (1.0, 0.0), (1.0, 20.0)], votes: false, reserve: 0 },
+            hints: HintOptions { offsets: vec![(1.0, -20.0), (1.0, 0.0), (1.0, 20.0)], votes: true, reserve: 0 },
         }
     }
 
@@ -111,9 +111,21 @@ impl EncoderBudget {
             pooling: Pooling::Sum,
             hints: HintOptions {
                 offsets: vec![(0.8, 0.0), (1.0, -20.0), (1.0, 0.0), (1.0, 20.0), (1.25, 0.0)],
-                votes: false,
+                votes: true,
                 reserve: 0,
             },
+        }
+    }
+
+    /// The app's budget on this device: phones get [`android`](Self::android),
+    /// computers [`mac`](Self::mac), low-power mode [`low_power`](Self::low_power).
+    pub fn for_device(low_power: bool) -> Self {
+        if low_power {
+            Self::low_power()
+        } else if cfg!(any(target_os = "android", target_os = "ios")) {
+            Self::android()
+        } else {
+            Self::mac()
         }
     }
 
@@ -124,7 +136,7 @@ impl EncoderBudget {
             window_neighbours: 500,
             songs: 100,
             pooling: Pooling::Sum,
-            hints: HintOptions { offsets: vec![(1.0, 0.0)], votes: false, reserve: 0 },
+            hints: HintOptions { offsets: vec![(1.0, 0.0)], votes: true, reserve: 0 },
         }
     }
 }
@@ -145,13 +157,21 @@ pub struct EncoderHit {
     pub score: f32,
     /// Cosine similarity of the best window pair.
     pub best: f32,
+    /// Rank among the search's hits (1 = best).
+    pub rank: u32,
 }
 
 impl EncoderHit {
     /// The hit as a matcher hint: the centres of the two windows meet.
     pub fn hint(&self) -> Hint {
         let half = self.span as f32 / 2.0;
-        Hint { track: self.track, ref_frame: self.ref_start as f32 + half, query_frame: self.query_start as f32 + half }
+        Hint {
+            track: self.track,
+            ref_frame: self.ref_start as f32 + half,
+            query_frame: self.query_start as f32 + half,
+            best: self.best,
+            rank: self.rank,
+        }
     }
 }
 
@@ -419,6 +439,19 @@ impl EncoderIndex {
         self.model()?.embed(features)
     }
 
+    /// Parse the model and plan it for the batch sizes a hum's searches mostly use
+    /// (1, 2 and 4 query windows), so the first search does not pay for it. Blocking
+    /// and CPU-bound; safe to call from several threads.
+    pub fn warm_up(&self) {
+        if let Ok(model) = self.model() {
+            for batch in [1, 2, 4] {
+                if let Err(e) = model.plan(batch) {
+                    tracing::warn!("melody encoder plan: {e:#}");
+                }
+            }
+        }
+    }
+
     /// The songs whose coded windows come closest to the query's.
     pub fn search(&self, index: &MelodyIndex, query: &MelodyQuery, budget: &EncoderBudget) -> Result<Vec<EncoderHit>> {
         self.search_timed(index, query, budget).map(|(hits, _)| hits)
@@ -478,11 +511,14 @@ impl EncoderIndex {
                     Pooling::Sum => a.sum,
                     Pooling::Max => a.best,
                 };
-                EncoderHit { song, track, ref_start, query_start: a.qw, span: a.qspan, score, best: a.best }
+                EncoderHit { song, track, ref_start, query_start: a.qw, span: a.qspan, score, best: a.best, rank: 0 }
             })
             .collect();
         hits.sort_by(|a, b| b.score.total_cmp(&a.score).then(b.best.total_cmp(&a.best)).then(a.song.cmp(&b.song)));
         hits.truncate(budget.songs);
+        for (i, h) in hits.iter_mut().enumerate() {
+            h.rank = i as u32 + 1;
+        }
         timing.scan_ms = started.elapsed().as_secs_f64() * 1e3;
         Ok((hits, timing))
     }
