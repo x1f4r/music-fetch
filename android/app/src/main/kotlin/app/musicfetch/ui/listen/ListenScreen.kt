@@ -606,7 +606,7 @@ private fun Stage(
                         Text(stringResource(R.string.action_stop))
                     }
                 }
-                preview != null -> HumPreviewRow(preview, onStop = { if (state.isCapturing) viewModel.stop() })
+                preview != null -> HumPreviewRow(preview, onStop = if (state.isCapturing) viewModel::stop else null)
                 done is ListenResult.NoMatch -> {
                     val google = rememberGoogleSongSearch()
                     SuggestionRow(suggestions(done.reason, sourceOf(state.source, state.mode, state.impression), google), onSuggestion)
@@ -726,7 +726,7 @@ private fun ActionRow(content: @Composable () -> Unit) {
  * cross-fades when the answer changes; still on the low-power path.
  */
 @Composable
-private fun HumPreviewRow(candidate: Candidate, onStop: () -> Unit) {
+private fun HumPreviewRow(candidate: Candidate, onStop: (() -> Unit)?) {
     val lowPower = LocalLowPower.current
     val modifier = Modifier.padding(horizontal = 16.dp)
     if (lowPower) {

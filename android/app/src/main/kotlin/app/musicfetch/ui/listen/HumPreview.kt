@@ -42,11 +42,11 @@ import app.musicfetch.ui.components.ContourMark
 /**
  * "Sounds like …" under the listening UI while someone hums: the progressive search's top answer
  * with its tier (docs/design/DESIGN.md §6.2). A quiet preview, not a result: it is not a live
- * region and is replaced by every new list. Tapping it stops listening, like the button, so the
- * final answer comes at once.
+ * region and is replaced by every new list. Tapping it stops listening ([onStop]), like the
+ * button, so the final answer comes at once; null once capture ended, when it is only text.
  */
 @Composable
-internal fun HumPreviewChip(candidate: Candidate, onStop: () -> Unit, modifier: Modifier = Modifier) {
+internal fun HumPreviewChip(candidate: Candidate, onStop: (() -> Unit)?, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val track = candidate.track
     val tier = stringResource(
@@ -59,7 +59,8 @@ internal fun HumPreviewChip(candidate: Candidate, onStop: () -> Unit, modifier: 
     val description = stringResource(R.string.hum_preview_description, track.title, track.artist, tier)
     val stopLabel = stringResource(R.string.hum_preview_stop)
     Surface(
-        onClick = onStop,
+        onClick = { onStop?.invoke() },
+        enabled = onStop != null,
         shape = RoundedCornerShape(24.dp),
         color = colors.surfaceContainerHigh,
         modifier = modifier
@@ -67,10 +68,12 @@ internal fun HumPreviewChip(candidate: Candidate, onStop: () -> Unit, modifier: 
             .heightIn(min = 48.dp)
             .clearAndSetSemantics {
                 contentDescription = description
-                role = Role.Button
-                onClick(label = stopLabel) {
-                    onStop()
-                    true
+                if (onStop != null) {
+                    role = Role.Button
+                    onClick(label = stopLabel) {
+                        onStop()
+                        true
+                    }
                 }
             }
             .tag("listen.preview"),
