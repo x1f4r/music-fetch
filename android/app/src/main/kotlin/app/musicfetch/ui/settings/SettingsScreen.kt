@@ -50,6 +50,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -112,7 +114,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                     ListRow(
                         headline = stringResource(R.string.settings_notify),
                         trailing = { Switch(checked = on, onCheckedChange = null) },
-                        modifier = Modifier.semantics { role = Role.Switch },
+                        modifier = Modifier.switchRow(on),
                         onClick = { viewModel.setNotify(!on) },
                     )
                 }
@@ -188,7 +190,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                                     else -> null
                                 },
                                 trailing = { Switch(checked = on, onCheckedChange = null) },
-                                modifier = Modifier.semantics { role = Role.Switch }.tag("settings.sungLyrics"),
+                                modifier = Modifier.switchRow(on).tag("settings.sungLyrics"),
                                 onClick = { viewModel.setSungLyrics(!on) },
                             )
                             if (on && pack?.state == SpeechPack.State.Available) {
@@ -205,7 +207,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                     ListRow(
                         headline = stringResource(R.string.settings_auto_stop),
                         trailing = { Switch(checked = on, onCheckedChange = null) },
-                        modifier = Modifier.semantics { role = Role.Switch }.tag("settings.autoStop"),
+                        modifier = Modifier.switchRow(on).tag("settings.autoStop"),
                         onClick = { viewModel.setAutoStop(!on) },
                     )
                 }
@@ -344,6 +346,12 @@ private fun openNotificationSettings(context: Context) {
         .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     context.startActivity(intent)
+}
+
+/** A row that is one switch: its [Switch] has no semantics of its own, so the row says on or off. */
+private fun Modifier.switchRow(on: Boolean): Modifier = semantics {
+    role = Role.Switch
+    toggleableState = ToggleableState(on)
 }
 
 @Composable
