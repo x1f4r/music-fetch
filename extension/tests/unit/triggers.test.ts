@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { EngineError } from '@/src/engine/client';
 import { MockEngine } from '@/src/engine/mock/engine';
-import { startNotifier, type NotifierApi } from '@/src/notify/notifier';
+import { sessionNotifierStore, startNotifier, type NotifierApi } from '@/src/notify/notifier';
 import { buildManifest } from '@/src/platform/manifest';
 import { settings, skipProviderPanel } from '@/src/settings/settings';
 import { installMenus, MENU, menuItems, type MenuItem } from '@/src/triggers/menus';
@@ -270,6 +270,36 @@ describe('notifications for triggers', () => {
     await n.clicked(noteId);
     expect(hooks.openListen).toHaveBeenCalledOnce();
     expect(api.clear).toHaveBeenCalledWith(noteId);
+  });
+
+  it('keeps its promises when the browser suspends the background in between', async () => {
+    await settings.notifyInBackground.setValue(false);
+    const engine = new MockEngine({ timeScale: 0, directive: () => 'hold' });
+    const hooks = { hasUi: () => true, openSession: vi.fn(), openUrl: vi.fn(), tryAgain: vi.fn(), openListen: vi.fn() };
+    const background = () => {
+      const api = { setBadge: vi.fn(), notify: vi.fn(), clear: vi.fn() } satisfies NotifierApi;
+      return { api, notifier: startNotifier(engine, api, hooks, sessionNotifierStore) };
+    };
+    const written = () => new Promise((done) => setTimeout(done, 20));
+    const first = background();
+    const id = await engine.startListening('Tab', 'Auto', { auto_stop: true });
+    first.notifier.expect(id);
+    first.notifier.problem('Nothing is playing in this tab');
+    await written();
+    first.notifier.stop(); // suspended while the session runs
+
+    const second = background();
+    await engine.finishSession(id);
+    await vi.waitFor(() => expect(second.api.notify).toHaveBeenCalledOnce());
+    expect(first.api.notify).toHaveBeenCalledOnce(); // only the problem
+    await written();
+    second.notifier.stop(); // and again before the user clicks
+
+    const third = background();
+    await third.notifier.clicked(second.api.notify.mock.calls[0]![0], 0);
+    expect(hooks.openUrl).toHaveBeenCalledWith(expect.stringContaining('spotify.com'));
+    await third.notifier.clicked(first.api.notify.mock.calls[0]![0]);
+    expect(hooks.openListen).toHaveBeenCalledOnce();
   });
 
   it('shows a problem straight away', async () => {
