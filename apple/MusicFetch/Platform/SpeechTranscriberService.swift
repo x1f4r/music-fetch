@@ -43,12 +43,12 @@ nonisolated final class SpeechTranscriberService: SpeechToText {
     /// installed yet, so the first hum doesn't wait for it. Errors are ignored.
     static func prepare(language: String) async {
         guard #available(macOS 26, *), !Compat.forcesLegacy else { return }
-        let locale = Locale(identifier: language)
-        guard let match = matchingLocale(locale, in: await SpeechTranscriber.supportedLocales) else { return }
-        let transcriber = makeTranscriber(locale: match)
-        guard await AssetInventory.status(forModules: [transcriber]) < .installed else { return }
+        // The module live transcription runs: about half the languages only have a
+        // `DictationTranscriber`.
+        guard let module = await SpeechAccess.analyzerModule(for: Locale(identifier: language))?.module else { return }
+        guard await AssetInventory.status(forModules: [module]) < .installed else { return }
         do {
-            try await AssetInventory.assetInstallationRequest(supporting: [transcriber])?.downloadAndInstall()
+            try await AssetInventory.assetInstallationRequest(supporting: [module])?.downloadAndInstall()
         } catch {
             Log.speech.info("Speech model download did not finish: \(error.localizedDescription, privacy: .public)")
         }
@@ -229,17 +229,11 @@ nonisolated final class SpeechTranscriberService: SpeechToText {
         }
     }
 
+    /// Never asks from here: this runs on an engine thread in the middle of a session.
+    /// The Listen stage asks before the first hum (`SpeechModel`), Settings when the
+    /// user turns lyric search back on.
     private static func authorizeLegacyRecognizer() async -> Bool {
-        switch SFSpeechRecognizer.authorizationStatus() {
-        case .authorized:
-            return true
-        case .notDetermined:
-            return await withCheckedContinuation { continuation in
-                SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0 == .authorized) }
-            }
-        default:
-            return false
-        }
+        SFSpeechRecognizer.authorizationStatus() == .authorized
     }
 }
 
