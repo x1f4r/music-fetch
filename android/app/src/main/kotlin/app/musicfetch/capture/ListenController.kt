@@ -174,6 +174,9 @@ class ListenController(
         val current = synchronized(lock) {
             if (!_state.value.isActive) return
             userCanceled = true
+            // Still starting: [begin] must not register its session and recorder from here on,
+            // nobody would stop them.
+            if (session == null) generation++
             session
         }
         stopCapture(discardWords = true)
@@ -181,7 +184,6 @@ class ListenController(
             runCatching { current.cancel() }
             // The engine answers with Canceled, which resets the state.
         } else {
-            synchronized(lock) { generation++ }
             finishCapture()
             _state.value = ListenState()
             refreshTiles()
