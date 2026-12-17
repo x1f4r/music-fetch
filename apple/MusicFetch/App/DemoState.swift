@@ -276,7 +276,13 @@ nonisolated struct DemoState: Sendable {
 
     @MainActor
     static func mainWindow() -> NSWindow? {
-        NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("main") == true })
+        if let byID = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("main") == true }) {
+            return byID
+        }
+        return NSApp.windows.first(where: {
+            $0.isVisible && $0.styleMask.contains(.titled) && $0.level == .normal
+                && ($0.identifier?.rawValue.localizedCaseInsensitiveContains("settings") != true)
+        })
     }
 
     @MainActor
@@ -313,7 +319,7 @@ nonisolated struct DemoState: Sendable {
 
             let sizeOK: Bool
             if let expectedSize {
-                let content = window.contentLayoutRect.size
+                let content = window.contentRect(forFrameRect: window.frame).size
                 sizeOK = abs(content.width - expectedSize.width) <= 2 && abs(content.height - expectedSize.height) <= 2
             } else {
                 sizeOK = window.frame.width > 100 && window.frame.height > 100
@@ -514,6 +520,8 @@ final class DemoSessionHost {
 
         // 4. Wait until RootView's `.task` finishes `next.start()` and sets `demoReady = true`.
         await DemoState.waitUntil(timeout: .seconds(20)) { next.demoReady }
+        CATransaction.flush()
+        try? await Task.sleep(for: .milliseconds(16))
 
         let ready = Ready(seq: request.seq, isSettings: demo.settingsPane != nil)
         if let data = try? JSONEncoder().encode(ready) {

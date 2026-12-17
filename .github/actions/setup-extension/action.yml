@@ -37,13 +37,20 @@ runs:
         fi
         echo "CHROMIUM_BIN=$BROWSERS_DIR/chrome/linux-$CHROME_VERSION/chrome-linux64/chrome" >> "$GITHUB_ENV"
         echo "FIREFOX_BIN=$(find "$BROWSERS_DIR/firefox" -maxdepth 3 -type f -name firefox | head -1)" >> "$GITHUB_ENV"
+    - name: Runner image version
+      if: inputs.display-audio == 'true'
+      id: image
+      shell: bash
+      run: |
+        ver="${ImageVersion:-$(. /etc/os-release && echo "${VERSION_ID:-unknown}")}"
+        echo "id=${ImageOS:-ubuntu}-${ver}" >> "$GITHUB_OUTPUT"
     - name: Cache display and audio packages
       if: inputs.display-audio == 'true'
       uses: actions/cache@v6
       with:
         path: ~/.cache/mf-apt-debs
-        key: apt-pulseaudio-v1-${{ runner.os }}-${{ env.ImageOS }}-${{ env.ImageVersion }}
-        restore-keys: apt-pulseaudio-v1-${{ runner.os }}-${{ env.ImageOS }}-
+        key: apt-pulseaudio-v2-${{ runner.os }}-${{ steps.image.outputs.id }}
+        restore-keys: apt-pulseaudio-v2-${{ runner.os }}-
     - name: Display and audio
       if: inputs.display-audio == 'true'
       shell: bash

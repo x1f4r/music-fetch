@@ -33,6 +33,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       DEVELOPER_DIR: ${{ matrix.xcode }}/Contents/Developer
+      CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
       - uses: actions/checkout@v7
       # Reuse the universal MusicFetchCore built and cached by CI / macOS app on main

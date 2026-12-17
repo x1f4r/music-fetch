@@ -84,10 +84,12 @@ mkdir -p "$STAGE_DIR"
 cargo_profile_args=()
 [[ "$PROFILE" == "release" ]] && cargo_profile_args=(--release)
 extra_rustc_args=()
-# PR CI can skip cross-crate ThinLTO on mfcore alone (keeping opt-level=3 and reusing
-# all release-compiled dependencies from main's cache). Release/main builds leave this off.
+# PR CI parallelizes mfcore's ThinLTO codegen across 16 units (still opt-level=3 and
+# ThinLTO, reusing all release-compiled dependencies from main's cache and emitting
+# Mach-O objects that xcodebuild -create-xcframework accepts). Release/main builds
+# use codegen-units=1 from Cargo.toml.
 if [[ "$PROFILE" == "release" && "${MF_CORE_FAST_LINK:-0}" == "1" ]]; then
-  extra_rustc_args=(-C lto=no -C codegen-units=16)
+  extra_rustc_args=(-C lto=thin -C codegen-units=16)
 fi
 thin_libs=()
 for target in "${TARGETS[@]}"; do

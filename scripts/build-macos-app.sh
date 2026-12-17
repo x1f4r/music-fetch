@@ -2,13 +2,12 @@
 # Build "Music Fetch.app" as a universal app (Apple silicon and Intel, macOS 15 or
 # later), ad-hoc signed with a stable designated requirement, and zip it for release.
 #
-#   scripts/build-macos-app.sh [--install] [--offline] [--fast]
+#   scripts/build-macos-app.sh [--install] [--offline]
 #
 #   --install   also copy the app to /Applications (the previous copy is kept in
 #               apple/build/install-backup/ and restored if the install fails;
 #               MF_INSTALL_DIR overrides the destination)
 #   --offline   reuse the cached media runtime instead of checking for new releases
-#   --fast      skip Swift release optimization (-Onone, incremental) for faster PR CI
 #
 # Output:
 #   dist/Music Fetch.app
@@ -38,19 +37,17 @@ INSTALL_DIR="${MF_INSTALL_DIR:-/Applications/$APP_NAME.app}"
 INSTALL_BACKUP="$BUILD_DIR/install-backup/$APP_NAME.app"
 
 INSTALL_APP=0
-FAST_SWIFT=0
 RUNTIME_ARGS=()
 for arg in "$@"; do
   case "$arg" in
     --install) INSTALL_APP=1 ;;
     --offline) RUNTIME_ARGS+=(--offline) ;;
-    --fast) FAST_SWIFT=1 ;;
     -h | --help)
       awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"
       exit 0
       ;;
     *)
-      echo "usage: $0 [--install] [--offline] [--fast]" >&2
+      echo "usage: $0 [--install] [--offline]" >&2
       exit 2
       ;;
   esac
@@ -90,10 +87,6 @@ xcodegen generate --spec "$APPLE_DIR/project.yml" --use-cache --quiet
 
 log "Building $APP_NAME (Release)"
 XCODEBUILD_LOG="$BUILD_DIR/xcodebuild.log"
-swift_opt_args=()
-if ((FAST_SWIFT)); then
-  swift_opt_args=(SWIFT_OPTIMIZATION_LEVEL=-Onone SWIFT_COMPILATION_MODE=incremental)
-fi
 if ! xcodebuild build \
   -project "$APPLE_DIR/MusicFetch.xcodeproj" \
   -scheme MusicFetch \
@@ -107,7 +100,6 @@ if ! xcodebuild build \
   CODE_SIGN_STYLE=Manual \
   ENABLE_HARDENED_RUNTIME=NO \
   COMPILER_INDEX_STORE_ENABLE=NO \
-  ${swift_opt_args[@]+"${swift_opt_args[@]}"} \
   >"$XCODEBUILD_LOG" 2>&1; then
   grep -E 'error:|\*\* BUILD' "$XCODEBUILD_LOG" | tail -n 30 >&2 || true
   die "xcodebuild failed (full log: ${XCODEBUILD_LOG#"$ROOT_DIR"/})"
