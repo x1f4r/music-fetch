@@ -615,6 +615,9 @@ fn progressive_search_answers_while_humming_and_stops_when_confident() {
     let seconds = recording_seconds(&fx, &session.id());
     assert!(seconds < 12.0, "{seconds}");
     assert!(!notices(&events).contains(&Notice::KeepGoing));
+    // The search that stopped the capture is the answer, though the hum went on while it ran.
+    let last = &interim[interim.len() - 1][0];
+    assert!(finals[0][0].score == last.score && finals[0][0].alignment == last.alignment, "searched again");
 }
 
 #[test]

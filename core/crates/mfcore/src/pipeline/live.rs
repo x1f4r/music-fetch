@@ -1052,12 +1052,13 @@ impl Live {
         // clip, would not. Then (or when the tracker failed) the whole capture is
         // tracked again. Otherwise the last progressive search is the answer when
         // nothing was voiced after it, and the final search runs on the streaming
-        // frames. After a confident stop the last search is the answer either way.
+        // frames. A confident search is the answer either way (none starts after it):
+        // what was sung while it ran must not talk the engine out of it.
         let direct = self.pitch.as_ref().is_some_and(|p| !p.is_whistle());
         let melody = match self.searched.take() {
             Some(s)
-                if (stop == Stop::Confident || direct)
-                    && !self.details[s.frames.min(self.details.len())..].iter().any(|f| f.voiced) =>
+                if self.confident
+                    || (direct && !self.details[s.frames.min(self.details.len())..].iter().any(|f| f.voiced)) =>
             {
                 hum::MelodyInput::Searched(s.result)
             }
