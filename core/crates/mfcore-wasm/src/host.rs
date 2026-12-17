@@ -5,24 +5,39 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use std::future::Future;
+use std::pin::Pin;
+
+use mfcore::pipeline::capture::CaptureSink;
 use mfcore::platform::SessionObserver;
+use mfcore::util::http::{HeaderRuleHost, HeaderRuleId};
 use mfcore::{AnalysisSession, LiveSession, SessionEvent};
 use send_wrapper::SendWrapper;
 use wasm_bindgen::prelude::*;
 
 use crate::convert::to_js;
 
-/// Sessions the facade can finish or cancel by id, until they end.
+/// Sessions the facade can finish or cancel by id, until they end. These are
+/// the only strong references: the handles JS holds are weak, so a handle the
+/// page never frees cannot keep the library open after its session ended.
 #[derive(Default)]
 pub struct Sessions {
     pub live: RefCell<HashMap<String, Arc<LiveSession>>>,
     pub analyses: RefCell<HashMap<String, Arc<AnalysisSession>>>,
+    pub captures: RefCell<HashMap<String, Arc<CaptureSink>>>,
 }
 
 impl Sessions {
     fn ended(&self, id: &str) {
         self.live.borrow_mut().remove(id);
         self.analyses.borrow_mut().remove(id);
+        self.captures.borrow_mut().remove(id);
+    }
+
+    pub fn clear(&self) {
+        self.live.borrow_mut().clear();
+        self.analyses.borrow_mut().clear();
+        self.captures.borrow_mut().clear();
     }
 }
 
@@ -66,6 +81,38 @@ impl SessionObserver for JsObserver {
             }
             Err(e) => web_sys::console::error_2(&"Music Fetch: an event could not be passed on".into(), &e),
         }
+    }
+}
+
+/// `host.prepare(rule, variant)`: installs a header rule variant (the Shazam agent
+/// for the next request) in the extension's declarativeNetRequest rules and
+/// resolves once it is in place.
+pub struct JsRuleHost {
+    prepare: SendWrapper<js_sys::Function>,
+}
+
+impl JsRuleHost {
+    pub fn new(prepare: js_sys::Function) -> Arc<Self> {
+        Arc::new(Self { prepare: SendWrapper::new(prepare) })
+    }
+}
+
+impl HeaderRuleHost for JsRuleHost {
+    fn prepare(&self, rule: HeaderRuleId, variant: usize) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+        let name = serde_json::to_value(rule).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
+        let result = self.prepare.call2(&JsValue::NULL, &JsValue::from_str(&name), &JsValue::from(variant as u32));
+        Box::pin(SendWrapper::new(async move {
+            match result {
+                Ok(value) => {
+                    if let Ok(promise) = value.dyn_into::<js_sys::Promise>()
+                        && let Err(e) = wasm_bindgen_futures::JsFuture::from(promise).await
+                    {
+                        web_sys::console::warn_2(&"Music Fetch: a header rule was not installed".into(), &e);
+                    }
+                }
+                Err(e) => web_sys::console::warn_2(&"Music Fetch: a header rule was not installed".into(), &e),
+            }
+        }))
     }
 }
 

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import type { Page } from 'puppeteer-core';
+import puppeteer, { type Browser, type Page } from 'puppeteer-core';
 
 /** Built extensions, from `npm run build`. */
 export const OUTPUT = {
@@ -40,6 +40,32 @@ export async function startPageServer(): Promise<{ url: string; close(): Promise
     url: `http://127.0.0.1:${address.port}/`,
     close: () => new Promise((done) => server.close(() => done())),
   };
+}
+
+const WELCOME = /^moz-extension:\/\/[^/]+\/app\.html#\/welcome/;
+
+/**
+ * Attach to the Firefox that web-ext started and return its welcome tab.
+ *
+ * The extension opens that tab on install, before or after puppeteer attaches. Opened
+ * after, Firefox announces it as `about:blank` and then sends no `load` for the extension
+ * page, the event puppeteer takes a tab's URL from: `waitForTarget` would wait forever for a
+ * tab that is there. A new session reads the real URLs, so attach again until one shows it.
+ */
+export async function connectToWelcomeTab(port: number, timeoutMs = STEP_MS): Promise<{ browser: Browser; tab: Page }> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const browser = await puppeteer.connect({ browserWSEndpoint: `ws://127.0.0.1:${port}/session`, protocol: 'webDriverBiDi' });
+    const targets = browser.targets();
+    const tab = await targets.find((t) => WELCOME.test(t.url()))?.asPage();
+    if (tab) {
+      await tab.waitForSelector('.welcome', { timeout: STEP_MS });
+      return { browser, tab };
+    }
+    await browser.disconnect();
+    if (Date.now() > deadline) throw new Error(`the welcome tab never opened (open: ${targets.map((t) => t.url()).filter(Boolean).join(', ')})`);
+    await new Promise((done) => setTimeout(done, 250));
+  }
 }
 
 export async function text(page: Page, selector: string): Promise<string> {
