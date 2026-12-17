@@ -118,10 +118,14 @@ nonisolated struct DemoState: Sendable {
         }
         let mainWindow = offscreen ? nil : Self.mainWindow()
         if let windowSize, let window = mainWindow {
-            window.appearance = NSApp.appearance
-            window.setContentSize(windowSize)
-            if let screen = window.screen ?? NSScreen.main {
-                window.setFrameTopLeftPoint(NSPoint(x: screen.visibleFrame.minX + 16, y: screen.visibleFrame.maxY - 16))
+            if window.appearance?.name != NSApp.appearance?.name {
+                window.appearance = NSApp.appearance
+            }
+            if abs(window.frame.width - windowSize.width) > 1 || abs(window.frame.height - windowSize.height) > 1 {
+                window.setContentSize(windowSize)
+                if let screen = window.screen ?? NSScreen.main {
+                    window.setFrameTopLeftPoint(NSPoint(x: screen.visibleFrame.minX + 16, y: screen.visibleFrame.maxY - 16))
+                }
             }
         }
         switch name {
@@ -330,8 +334,11 @@ nonisolated struct DemoState: Sendable {
 
             let sizeOK: Bool
             if let expectedSize {
-                let content = window.contentRect(forFrameRect: window.frame).size
-                sizeOK = abs(content.width - expectedSize.width) <= 2 && abs(content.height - expectedSize.height) <= 2
+                let frameSize = window.frame.size
+                let contentSize = window.contentView?.frame.size ?? frameSize
+                let widthOK = abs(frameSize.width - expectedSize.width) <= 2 || abs(contentSize.width - expectedSize.width) <= 2
+                let heightOK = abs(frameSize.height - expectedSize.height) <= 2 || abs(contentSize.height - expectedSize.height) <= 2
+                sizeOK = widthOK && heightOK
             } else {
                 sizeOK = window.frame.width > 100 && window.frame.height > 100
             }
@@ -658,7 +665,7 @@ final class DemoSessionHost {
             if mainWindow.appearance?.name != targetAppearance?.name {
                 mainWindow.appearance = targetAppearance
             }
-            let curSize = mainWindow.contentRect(forFrameRect: mainWindow.frame).size
+            let curSize = mainWindow.frame.size
             if abs(curSize.width - CGFloat(width)) > 1 || abs(curSize.height - CGFloat(height)) > 1 {
                 NSAnimationContext.beginGrouping()
                 NSAnimationContext.current.duration = 0

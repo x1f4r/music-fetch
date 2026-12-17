@@ -32,13 +32,38 @@ jobs:
       CARGO_PROFILE_TEST_CODEGEN_UNITS: "64"
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Restore Rust source timestamps
+        run: |
+          python3 - <<'PY'
+          import os, subprocess
+          seen = set()
+          p = subprocess.Popen(
+              ["git", "log", "--format=format:%x00@%ct%x00", "--name-only", "-z", "--", "core"],
+              stdout=subprocess.PIPE,
+          )
+          ts = None
+          for tok in p.stdout.read().split(b"\0"):
+              tok = tok.lstrip(b"\n")
+              if not tok: continue
+              if tok.startswith(b"@"):
+                  ts = int(tok[1:])
+                  continue
+              path = tok.decode("utf-8", errors="surrogateescape")
+              if path not in seen and ts is not None and os.path.exists(path):
+                  seen.add(path)
+                  os.utime(path, (ts, ts))
+          p.wait()
+          PY
       - uses: ./.github/actions/setup-rust
         with:
           components: "rustfmt clippy"
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: core
-          shared-key: core-linux
+          shared-key: core-linux-v2
+          cache-workspace-crates: true
       - name: Configure fast linker
         run: |
           if [[ -x /usr/lib/llvm-18/bin/ld.lld ]]; then
@@ -65,11 +90,36 @@ jobs:
       CARGO_PROFILE_TEST_CODEGEN_UNITS: "64"
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Restore Rust source timestamps
+        run: |
+          python3 - <<'PY'
+          import os, subprocess
+          seen = set()
+          p = subprocess.Popen(
+              ["git", "log", "--format=format:%x00@%ct%x00", "--name-only", "-z", "--", "core"],
+              stdout=subprocess.PIPE,
+          )
+          ts = None
+          for tok in p.stdout.read().split(b"\0"):
+              tok = tok.lstrip(b"\n")
+              if not tok: continue
+              if tok.startswith(b"@"):
+                  ts = int(tok[1:])
+                  continue
+              path = tok.decode("utf-8", errors="surrogateescape")
+              if path not in seen and ts is not None and os.path.exists(path):
+                  seen.add(path)
+                  os.utime(path, (ts, ts))
+          p.wait()
+          PY
       - uses: ./.github/actions/setup-rust
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: core
-          shared-key: core-subsets-linux
+          shared-key: core-subsets-linux-v2
+          cache-workspace-crates: true
       - name: Configure fast linker
         run: |
           if [[ -x /usr/lib/llvm-18/bin/ld.lld ]]; then
@@ -98,6 +148,30 @@ jobs:
       AR_wasm32_unknown_unknown: /usr/lib/llvm-18/bin/llvm-ar
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Restore Rust source timestamps
+        run: |
+          python3 - <<'PY'
+          import os, subprocess
+          seen = set()
+          p = subprocess.Popen(
+              ["git", "log", "--format=format:%x00@%ct%x00", "--name-only", "-z", "--", "core"],
+              stdout=subprocess.PIPE,
+          )
+          ts = None
+          for tok in p.stdout.read().split(b"\0"):
+              tok = tok.lstrip(b"\n")
+              if not tok: continue
+              if tok.startswith(b"@"):
+                  ts = int(tok[1:])
+                  continue
+              path = tok.decode("utf-8", errors="surrogateescape")
+              if path not in seen and ts is not None and os.path.exists(path):
+                  seen.add(path)
+                  os.utime(path, (ts, ts))
+          p.wait()
+          PY
       - uses: ./.github/actions/setup-rust
         with:
           components: "clippy"
@@ -105,7 +179,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: core
-          shared-key: wasm-v4
+          shared-key: wasm-v5
+          cache-workspace-crates: true
       - name: LLVM, wasm-bindgen-cli and RUSTFLAGS
         run: |
           echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"

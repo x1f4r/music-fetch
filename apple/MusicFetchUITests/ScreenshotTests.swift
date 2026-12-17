@@ -32,6 +32,9 @@ final class ScreenshotTests: XCTestCase {
     static let pairStates = [
         "listening", "hum", "hum-answers", "matching", "collection", "failed", "micDenied", "prePrompt", "captureSilent",
         "providers", "lyrics", "melodyPrompt", "library-pinned", "candidates-unsure", "speechPrePrompt",
+    ]
+    /// Settings panes in ascending window height order so light and dark both match their natural size.
+    static let settingsStates = [
         "settings-general", "settings-storage", "settings-melody", "settings-melody-speech-off", "settings-melody-model",
     ]
     /// The idle stage hides the toolbar Listen button (the big button is the same action).
@@ -59,7 +62,7 @@ final class ScreenshotTests: XCTestCase {
         let only = ProcessInfo.processInfo.environment["MF_SHOT_STATES"].map { Set($0.split(separator: ",").map(String.init)) }
         // Group by variant so the app only changes window size / light-dark 3 times
         // instead of 32 resizes and 68 appearance switches.
-        let orderedPairs: [(String, Variant)] = [
+        let mainPairs: [(String, Variant)] = [
             Variant.regular, Variant.regularDark, Variant.narrow, Variant.wide,
         ].flatMap { variant -> [(String, Variant)] in
             let states = (variant.name == Variant.regular.name || variant.name == Variant.regularDark.name)
@@ -67,6 +70,10 @@ final class ScreenshotTests: XCTestCase {
                 : Self.fullStates
             return states.filter { only?.contains($0) ?? true }.map { ($0, variant) }
         }
+        let settingsPairs: [(String, Variant)] = Self.settingsStates
+            .filter { only?.contains($0) ?? true }
+            .flatMap { state in Variant.pair.map { (state, $0) } }
+        let orderedPairs = mainPairs + settingsPairs
         let session = DemoSessionClient()
         defer { session.close() }
         var switchTime: TimeInterval = 0
