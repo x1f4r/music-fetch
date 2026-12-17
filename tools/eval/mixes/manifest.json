@@ -2090,9 +2090,9 @@
   {
    "id": "topic-live-bali-2025",
    "kind": "mix",
-   "heldout": true,
+   "heldout": false,
    "url": "https://www.youtube.com/watch?v=0350Xfg-sac",
-   "note": "held out: afro house DJ set, 32 entries incl. IDs and unreleased remixes; tracklist in a pinned comment by someone else (record labels removed from the titles)",
+   "note": "held out: afro house DJ set, 32 entries incl. IDs and unreleased remixes; tracklist in a pinned comment by someone else (record labels removed from the titles); used for tuning since the blind evaluation of 18 Oct (its label column shaped the label stripping)",
    "tracks": [
     {
      "t": "0:00",
