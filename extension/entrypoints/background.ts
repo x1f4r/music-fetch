@@ -4,6 +4,7 @@ import { BackgroundNotifications } from '@/src/engine/host-activity';
 import type { HostApi } from '@/src/engine/host-core';
 import { startFirefoxHost } from '@/src/engine/host-firefox';
 import { injectAgent, resolveTab, tabStream } from '@/src/engine/host-tabs';
+import { setLanguage } from '@/src/i18n';
 import { RpcClient, type PortLike } from '@/src/messaging/bus';
 import { onControl } from '@/src/messaging/control';
 import { HOST_PORT } from '@/src/messaging/protocol';
@@ -21,6 +22,9 @@ import { needsProviderPanel, settings } from '@/src/settings/settings';
  * documents.
  */
 export default defineBackground(() => {
+  setLanguage('auto');
+  void settings.language.getValue().then((lang) => setLanguage(lang));
+  settings.language.watch((lang) => setLanguage(lang));
   const firefox = import.meta.env.FIREFOX;
   const host = firefox ? startFirefoxHost() : null;
 

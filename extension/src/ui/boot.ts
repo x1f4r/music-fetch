@@ -1,7 +1,9 @@
 import { mount, type Component } from 'svelte';
 import { engineClient } from '../engine/connect';
 import type { EngineClient } from '../engine/client';
+import { setLanguage } from '../i18n';
 import { browserPlatform } from '../platform/browser-platform';
+import { settings } from '../settings/settings';
 import type { Platform } from './context';
 import './theme/index.css';
 
@@ -15,6 +17,9 @@ export function boot(component: Component<SurfaceProps>, surface: 'popup' | 'pan
     void import('./demo/boot').then(({ bootDemo }) => bootDemo(component, surface, demo));
     return;
   }
+  setLanguage('auto');
+  void settings.language.getValue().then((lang) => setLanguage(lang));
+  const stopLangWatch = settings.language.watch((lang) => setLanguage(lang));
   const platform = browserPlatform();
   const engine = engineClient();
   document.body.classList.add(`surface-${surface}`);
@@ -22,5 +27,8 @@ export function boot(component: Component<SurfaceProps>, surface: 'popup' | 'pan
   const target = document.getElementById('root');
   if (!target) throw new Error('The page has no #root element.');
   mount(component, { target, props: { engine, platform } });
-  addEventListener('pagehide', () => engine.dispose());
+  addEventListener('pagehide', () => {
+    stopLangWatch();
+    engine.dispose();
+  });
 }

@@ -2,7 +2,8 @@
   import { onDestroy, onMount } from 'svelte';
   import { browser } from 'wxt/browser';
   import type { MelodyIndexStatus, StorageUsage } from '../../engine/types';
-  import { t } from '../../i18n';
+  import { setLanguage, t, type LanguageSetting, type MessageKey } from '../../i18n';
+  import { i18nState } from '../../i18n/reactive.svelte';
   import {
     customProviderLink,
     isValidCustomProvider,
@@ -31,14 +32,14 @@
   const { engine, platform } = useSurface();
   const caps = platform.capabilities;
 
-  const PANES: Record<SettingsPane, { icon: string; label: string }> = {
-    general: { icon: 'ic-gear', label: t('settings.general') },
-    listening: { icon: 'ic-mic', label: t('settings.listening') },
-    melody: { icon: 'ic-hum', label: t('settings.melody') },
-    storage: { icon: 'ic-drive', label: t('settings.storage') },
-    privacy: { icon: 'ic-shield', label: t('settings.privacy') },
-    shortcuts: { icon: 'ic-keyboard', label: t('settings.shortcuts') },
-    about: { icon: 'ic-info', label: t('settings.about') },
+  const PANES: Record<SettingsPane, { icon: string; labelKey: MessageKey }> = {
+    general: { icon: 'ic-gear', labelKey: 'settings.general' },
+    listening: { icon: 'ic-mic', labelKey: 'settings.listening' },
+    melody: { icon: 'ic-hum', labelKey: 'settings.melody' },
+    storage: { icon: 'ic-drive', labelKey: 'settings.storage' },
+    privacy: { icon: 'ic-shield', labelKey: 'settings.privacy' },
+    shortcuts: { icon: 'ic-keyboard', labelKey: 'settings.shortcuts' },
+    about: { icon: 'ic-info', labelKey: 'settings.about' },
   };
   const COMMAND_NAMES: Record<string, Parameters<typeof t>[0]> = {
     _execute_action: 'settings.shortcuts.open',
@@ -46,6 +47,7 @@
     hum: 'settings.shortcuts.hum',
   };
 
+  let language = $state<LanguageSetting>('auto');
   let openInApp = $state(false);
   let sidePanelOnClick = $state(false);
   let notify = $state(true);
@@ -103,7 +105,8 @@
         },
       }),
     );
-    [openInApp, sidePanelOnClick, notify, autoStop, lowPower, micGrant, sungLyrics, keepPinnedAudio, priority] = await Promise.all([
+    [language, openInApp, sidePanelOnClick, notify, autoStop, lowPower, micGrant, sungLyrics, keepPinnedAudio, priority] = await Promise.all([
+      settings.language.getValue(),
       settings.openInApp.getValue(),
       settings.sidePanelOnClick.getValue(),
       settings.notifyInBackground.getValue(),
@@ -124,6 +127,13 @@
     coreVersion = (await engine.hello().catch(() => null))?.coreVersion ?? null;
   });
   onDestroy(() => stops.forEach((stop) => stop()));
+
+  async function changeLanguage(next: string) {
+    const value: LanguageSetting = next === 'en' || next === 'zh-CN' ? next : 'auto';
+    language = value;
+    setLanguage(value);
+    await settings.language.setValue(value);
+  }
 
   async function setProvider(key: string) {
     const provider = providerFromKey(key);
@@ -204,6 +214,7 @@
   </div>
 {/snippet}
 
+{#key i18nState.language}
 <div class="toolbar settings-toolbar"><h1 class="wtitle">{t('nav.settings')}</h1></div>
 <div class="settings-scroll">
   <div class="settings" class:narrow>
@@ -211,7 +222,7 @@
       {#each SETTINGS_PANES as id (id)}
         {#if id !== 'shortcuts' || caps.shortcuts}
           <a class="ni" class:on={pane === id} href="#/settings/{id}" aria-current={pane === id ? 'page' : undefined} onclick={(e) => (e.preventDefault(), onpane(id))}>
-            <span class="ic {PANES[id].icon}"></span>{PANES[id].label}
+            <span class="ic {PANES[id].icon}"></span>{t(PANES[id].labelKey)}
           </a>
         {/if}
       {/each}
@@ -237,6 +248,16 @@
             openInApp = v;
             setSwitch(settings.openInApp, v);
           })}
+          <div class="frow">
+            <div class="k"><label for="app-language">{t('settings.language')}</label></div>
+            <div class="v">
+              <select id="app-language" class="popup-btn" value={language} onchange={(e) => void changeLanguage(e.currentTarget.value)}>
+                <option value="auto">{t('settings.language.auto')}</option>
+                <option value="en">{t('settings.language.en')}</option>
+                <option value="zh-CN">{t('settings.language.zhCN')}</option>
+              </select>
+            </div>
+          </div>
         </div>
 
         <h3 class="ghead">{t('settings.customProvider')}</h3>
@@ -432,3 +453,4 @@
     </div>
   </div>
 </div>
+{/key}

@@ -27,7 +27,7 @@ nonisolated enum Format {
 
     /// "41,234".
     static func number(_ value: UInt32) -> String {
-        Int(value).formatted(.number)
+        Int(value).formatted(.number.locale(AppLocale.locale))
     }
 
     static func date(milliseconds: Int64) -> Date {
@@ -36,31 +36,31 @@ nonisolated enum Format {
 
     /// "14:32" (locale time style).
     static func time(_ date: Date) -> String {
-        date.formatted(date: .omitted, time: .shortened)
+        date.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(AppLocale.locale))
     }
 
     /// Library day header: "Today", "Yesterday", "Sunday, October 11" (year only when
     /// not the current year).
     static func dayHeader(_ day: Date, now: Date = .now, calendar: Calendar = .current) -> String {
-        if calendar.isDate(day, inSameDayAs: now) { return String(localized: "Today") }
+        if calendar.isDate(day, inSameDayAs: now) { return AppLocale.string("Today") }
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(day, inSameDayAs: yesterday) {
-            return String(localized: "Yesterday")
+            return AppLocale.string("Yesterday")
         }
         if calendar.component(.year, from: day) == calendar.component(.year, from: now) {
-            return day.formatted(.dateTime.weekday(.wide).month(.wide).day())
+            return day.formatted(.dateTime.weekday(.wide).month(.wide).day().locale(AppLocale.locale))
         }
-        return day.formatted(date: .complete, time: .omitted)
+        return day.formatted(Date.FormatStyle(date: .complete, time: .omitted).locale(AppLocale.locale))
     }
 
     /// Inspector "When": "Today at 14:32" or "Oct 11 at 16:40".
     static func when(_ date: Date, now: Date = .now, calendar: Calendar = .current) -> String {
         let time = time(date)
-        if calendar.isDate(date, inSameDayAs: now) { return String(localized: "Today at \(time)") }
+        if calendar.isDate(date, inSameDayAs: now) { return AppLocale.format("Today at %@", time) }
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) {
-            return String(localized: "Yesterday at \(time)")
+            return AppLocale.format("Yesterday at %@", time)
         }
-        let day = date.formatted(.dateTime.month(.abbreviated).day())
-        return String(localized: "\(day) at \(time)")
+        let day = date.formatted(.dateTime.month(.abbreviated).day().locale(AppLocale.locale))
+        return AppLocale.format("%1$@ at %2$@", day, time)
     }
 
     /// "Released" from a melody-index version like "2026.10.1" → "October 1, 2026".
@@ -72,7 +72,7 @@ nonisolated enum Format {
         var components = DateComponents()
         (components.year, components.month, components.day) = (parts[0], parts[1], parts[2])
         guard let date = Calendar(identifier: .gregorian).date(from: components) else { return version }
-        return date.formatted(date: .long, time: .omitted)
+        return date.formatted(Date.FormatStyle(date: .long, time: .omitted).locale(AppLocale.locale))
     }
 
     /// Host without "www.", e.g. "tiktok.com".

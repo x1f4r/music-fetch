@@ -65,8 +65,9 @@ enum RenderHarness {
         demo.offscreen = true
         demo.reduceMotion = true
         demo.inspector = inspector
+        demo.language = UserDefaults.standard.string(forKey: "MFLanguage").flatMap(AppLanguage.init(rawValue:))
         let app = AppModel(demo: demo)
-        let host = NSHostingController(rootView: RootView().environment(app))
+        let host = NSHostingController(rootView: RootView().environment(app).environment(\.locale, app.locale))
         host.sceneBridgingOptions = [.toolbars, .title]
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: width, height: 760),

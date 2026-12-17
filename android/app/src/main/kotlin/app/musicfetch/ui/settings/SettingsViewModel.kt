@@ -1,14 +1,18 @@
 package app.musicfetch.ui.settings
 
+import android.app.Activity
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.musicfetch.appGraph
 import app.musicfetch.core.StorageUsage
 import app.musicfetch.core.coreVersion
+import app.musicfetch.platform.AppLanguage
+import app.musicfetch.platform.AppLanguageStore
 import app.musicfetch.platform.AppSettings
 import app.musicfetch.platform.CredentialField
 import app.musicfetch.platform.ProviderPreference
+import app.musicfetch.widget.ListenWidget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -39,6 +43,9 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     private val _engineVersion = MutableStateFlow("")
     val engineVersion: StateFlow<String> = _engineVersion.asStateFlow()
 
+    private val _language = MutableStateFlow(AppLanguageStore.current(app))
+    val language: StateFlow<AppLanguage> = _language.asStateFlow()
+
     init {
         graph.melody.refresh()
         graph.melody.check()
@@ -48,6 +55,14 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Where results open, for the "Open songs in" row. */
     val preference: StateFlow<ProviderPreference?> = graph.preference
+
+    fun setLanguage(activity: Activity?, language: AppLanguage) {
+        if (_language.value == language) return
+        _language.value = language
+        val targetContext = activity ?: getApplication<Application>()
+        AppLanguageStore.set(targetContext, language, activity)
+        viewModelScope.launch { ListenWidget.refresh(getApplication()) }
+    }
 
     fun setNotify(on: Boolean) {
         viewModelScope.launch { graph.settings.setNotifyInBackground(on) }

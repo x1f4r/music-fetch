@@ -90,7 +90,7 @@
     }
   }
 
-  const FILTERS = LIBRARY_FILTERS.map((id) => ({ id, label: t(`library.filter.${id}` as const) }));
+  const FILTERS = $derived(LIBRARY_FILTERS.map((id) => ({ id, label: t(`library.filter.${id}` as const) })));
   const confirmTitle = $derived.by(() => {
     const entries = library.confirmDelete;
     if (!entries) return '';

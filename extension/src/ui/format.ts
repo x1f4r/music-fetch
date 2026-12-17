@@ -1,5 +1,5 @@
 import type { SessionDetail } from '../engine/types';
-import { t, tm, type Message } from '../i18n';
+import { getLanguage, t, tm, type Message } from '../i18n';
 import { dayLabel } from '../models/library';
 import { heardSource, matchedBy, type Fact } from '../models/session';
 
@@ -10,12 +10,12 @@ export function text(value: Message | string | readonly (Message | string)[]): s
 }
 
 export function clockTime(ms: number): string {
-  return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return new Date(ms).toLocaleTimeString(getLanguage(), { hour: 'numeric', minute: '2-digit' });
 }
 
 /** "Today, 2:32 PM", "Yesterday, 9:12 AM", "Thursday, 16 October, 7:20 PM". */
 export function when(ms: number, now: number = Date.now()): string {
-  return `${text(dayLabel(ms, now))}, ${clockTime(ms)}`;
+  return `${text(dayLabel(ms, now, getLanguage()))}, ${clockTime(ms)}`;
 }
 
 /** The "Heard" rows of a result: source, when, matched by. */

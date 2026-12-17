@@ -62,6 +62,8 @@ final class AppModel {
     private(set) var providerPanelStartsWithCustom = false
     /// Where songs open (Settings › General › "Open songs in").
     private(set) var providerPreference = ProviderPreference.load()
+    /// App display language (Settings › General › "Language").
+    private(set) var language: AppLanguage = AppLocale.currentLanguage
 
     private(set) var engine: (any MusicEngine)?
     private(set) var engineError: String?
@@ -96,6 +98,10 @@ final class AppModel {
         isDemo = demo != nil
         if let demo {
             showInspector = demo.inspector ?? true
+            if let lang = demo.language {
+                AppLocale.set(lang, persist: false)
+                language = lang
+            }
         } else {
             showInspector = UserDefaults.standard.object(forKey: PreferenceKey.showInspector) as? Bool ?? true
         }
@@ -145,6 +151,16 @@ final class AppModel {
         settings.refreshMelody()
         settings.refreshStorage()
         if let demo { await demo.apply(to: self) }
+    }
+
+    /// Effective locale for SwiftUI environment formatting.
+    var locale: Locale { AppLocale.locale(for: language) }
+
+    /// Update the app language immediately (in-memory only for demo states).
+    func setLanguage(_ newLanguage: AppLanguage) {
+        guard language != newLanguage else { return }
+        AppLocale.set(newLanguage, persist: !isDemo)
+        language = newLanguage
     }
 
     // MARK: - Navigation

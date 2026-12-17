@@ -1,4 +1,5 @@
 import { storage } from 'wxt/utils/storage';
+import type { LanguageSetting } from '../i18n';
 import {
   isValidCustomProvider,
   providerFromKey,
@@ -98,6 +99,7 @@ function defineSetting<T>(key: `sync:${string}` | `local:${string}`, fallback: T
 }
 
 export const settings = {
+  language: defineSetting<LanguageSetting>('sync:language', 'auto'),
   providerDecision: defineSetting<ProviderDecision | null>('sync:providerDecision', null),
   customProvider: defineSetting<CustomProvider | null>('sync:customProvider', null),
   /** `spotify:` / `music://` / … instead of the website (the browser asks once). */

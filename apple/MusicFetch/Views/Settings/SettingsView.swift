@@ -36,6 +36,7 @@ struct SettingsView: View {
                 AboutPane()
             }
         }
+        .id(app.language)
         .frame(width: 620)
     }
 }
@@ -87,6 +88,14 @@ struct GeneralPane: View {
                 }
             }
             .autocorrectionDisabled()
+            Section {
+                Picker(Copy.language, selection: Binding(get: { app.language }, set: { app.setLanguage($0) })) {
+                    Text(Copy.languageSystem).tag(AppLanguage.system)
+                    Divider()
+                    Text(verbatim: AppLanguage.english.nativeName).tag(AppLanguage.english)
+                    Text(verbatim: AppLanguage.chineseSimplified.nativeName).tag(AppLanguage.chineseSimplified)
+                }
+            }
             Section {
                 generalToggles
             }

@@ -6,32 +6,32 @@ import MusicFetchCore
 nonisolated enum Copy {
     // MARK: Listen stage
 
-    static let idle = String(localized: "Identify what's playing")
-    static let listening = String(localized: "Listening")
-    static let moveCloser = String(localized: "Move closer to the sound")
-    static let humStart = String(localized: "Hum, whistle or sing")
-    static let keepGoing = String(localized: "Keep going")
-    static let matching = String(localized: "Matching")
-    static let resolving = String(localized: "Resolving link")
-    static let downloading = String(localized: "Downloading")
-    static let preparing = String(localized: "Preparing")
-    static let drop = String(localized: "Drop to identify")
-    static let captureSilent = String(localized: "This app blocks audio capture. Use the microphone instead.")
-    static let offline = String(localized: "You're offline. Saved to identify later.")
-    static let microphoneOff = String(localized: "Microphone access is off.")
-    static let systemAudioPrePrompt = String(localized: "macOS will ask to allow system audio recording.")
+    static var idle: String { AppLocale.string("Identify what's playing") }
+    static var listening: String { AppLocale.string("Listening") }
+    static var moveCloser: String { AppLocale.string("Move closer to the sound") }
+    static var humStart: String { AppLocale.string("Hum, whistle or sing") }
+    static var keepGoing: String { AppLocale.string("Keep going") }
+    static var matching: String { AppLocale.string("Matching") }
+    static var resolving: String { AppLocale.string("Resolving link") }
+    static var downloading: String { AppLocale.string("Downloading") }
+    static var preparing: String { AppLocale.string("Preparing") }
+    static var drop: String { AppLocale.string("Drop to identify") }
+    static var captureSilent: String { AppLocale.string("This app blocks audio capture. Use the microphone instead.") }
+    static var offline: String { AppLocale.string("You're offline. Saved to identify later.") }
+    static var microphoneOff: String { AppLocale.string("Microphone access is off.") }
+    static var systemAudioPrePrompt: String { AppLocale.string("macOS will ask to allow system audio recording.") }
 
     static func rateLimited(seconds: Int) -> String {
-        String(localized: "Too many requests. Trying again in \(seconds) s.")
+        AppLocale.format("Too many requests. Trying again in %lld s.", seconds)
     }
 
     static func noMatch(_ reason: NoMatchReason) -> String {
         switch reason {
-        case .notFound: String(localized: "No match found")
-        case .tooQuiet: String(localized: "Too quiet to hear")
-        case .noisy: String(localized: "Too noisy to hear the music")
-        case .tooShort: String(localized: "Too short to tell")
-        case .mostlySpeech: String(localized: "Mostly talking, not music")
+        case .notFound: AppLocale.string("No match found")
+        case .tooQuiet: AppLocale.string("Too quiet to hear")
+        case .noisy: AppLocale.string("Too noisy to hear the music")
+        case .tooShort: AppLocale.string("Too short to tell")
+        case .mostlySpeech: AppLocale.string("Mostly talking, not music")
         case .captureSilent: captureSilent
         }
     }
@@ -39,72 +39,72 @@ nonisolated enum Copy {
     /// State-line text for a failure. Codes with fixed copy ignore `message`.
     static func failure(_ code: ErrorCode, message: String?) -> String {
         switch code {
-        case .unsupportedLink: String(localized: "This link isn't supported.")
-        case .mediaUnavailable: String(localized: "This video isn't available.")
-        case .network: String(localized: "Couldn't reach the server.")
-        case .rateLimited: String(localized: "Too many requests. Try again in a minute.")
-        case .decode: String(localized: "Couldn't read this file.")
-        case .indexUnavailable: String(localized: "The melody library isn't installed.")
+        case .unsupportedLink: AppLocale.string("This link isn't supported.")
+        case .mediaUnavailable: AppLocale.string("This video isn't available.")
+        case .network: AppLocale.string("Couldn't reach the server.")
+        case .rateLimited: AppLocale.string("Too many requests. Try again in a minute.")
+        case .decode: AppLocale.string("Couldn't read this file.")
+        case .indexUnavailable: AppLocale.string("The melody library isn't installed.")
         case .invalidInput:
             // The engine's validation messages are short user-facing sentences.
-            message.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Something went wrong.")
-        case .storage, .platform, .internal: String(localized: "Something went wrong.")
+            message.flatMap { $0.isEmpty ? nil : $0 } ?? AppLocale.string("Something went wrong.")
+        case .storage, .platform, .internal: AppLocale.string("Something went wrong.")
         }
     }
 
     // MARK: Actions
 
-    static let tryAgain = String(localized: "Try again")
-    static let humIt = String(localized: "Hum it")
-    static let typeLyric = String(localized: "Type a lyric")
-    static let useMicrophone = String(localized: "Use Microphone")
-    static let continueAction = String(localized: "Continue")
-    static let openSystemSettings = String(localized: "Open System Settings")
-    static let stop = String(localized: "Stop")
+    static var tryAgain: String { AppLocale.string("Try again") }
+    static var humIt: String { AppLocale.string("Hum it") }
+    static var typeLyric: String { AppLocale.string("Type a lyric") }
+    static var useMicrophone: String { AppLocale.string("Use Microphone") }
+    static var continueAction: String { AppLocale.string("Continue") }
+    static var openSystemSettings: String { AppLocale.string("Open System Settings") }
+    static var stop: String { AppLocale.string("Stop") }
 
     // MARK: Sources
 
-    static let microphone = String(localized: "Microphone")
-    static let thisMac = String(localized: "This Mac")
-    static let hum = String(localized: "Hum")
+    static var microphone: String { AppLocale.string("Microphone") }
+    static var thisMac: String { AppLocale.string("This Mac") }
+    static var hum: String { AppLocale.string("Hum") }
     /// The Listen menus: one item per method.
-    static let listenWithMicrophone = String(localized: "Listen with Microphone")
-    static let listenToThisMac = String(localized: "Listen to This Mac")
-    static let humWhistleOrSing = String(localized: "Hum, Whistle or Sing")
+    static var listenWithMicrophone: String { AppLocale.string("Listen with Microphone") }
+    static var listenToThisMac: String { AppLocale.string("Listen to This Mac") }
+    static var humWhistleOrSing: String { AppLocale.string("Hum, Whistle or Sing") }
 
     // MARK: Results
 
     static func openIn(_ name: String) -> String {
-        String(localized: "Open in \(name)")
+        AppLocale.format("Open in %@", name)
     }
 
     /// A provider in the "Open in" menus; search links are marked.
     static func menuTitle(for link: ProviderLink, custom: CustomProvider) -> String {
         let name = name(of: link.provider, custom: custom)
-        return link.isSearch ? String(localized: "\(name) (search)") : name
+        return link.isSearch ? AppLocale.format("%@ (search)", name) : name
     }
 
-    static let searchWeb = String(localized: "Search the web")
+    static var searchWeb: String { AppLocale.string("Search the web") }
 
     static func contextLink(at cue: String, in title: String) -> String {
-        String(localized: "At \(cue) in \(title)")
+        AppLocale.format("At %1$@ in %2$@", cue, title)
     }
 
     static func contextFile(_ name: String) -> String {
-        String(localized: "From \(name)")
+        AppLocale.format("From %@", name)
     }
 
     static func matchedBy(_ source: EvidenceSource, afterSeconds: Int?) -> String {
         switch source {
         case .shazam:
-            if let afterSeconds { String(localized: "Shazam, after \(afterSeconds) s") } else { String(localized: "Shazam") }
-        case .audD: String(localized: "AudD")
-        case .acrCloud, .acrHumming: String(localized: "ACRCloud")
-        case .melody: String(localized: "Melody")
-        case .lyrics: String(localized: "Sung lyrics")
-        case .metadata: String(localized: "Link metadata")
-        case .pageHint: String(localized: "Page attribution only")
-        case .user: String(localized: "You")
+            if let afterSeconds { AppLocale.format("Shazam, after %lld s", afterSeconds) } else { AppLocale.string("Shazam") }
+        case .audD: AppLocale.string("AudD")
+        case .acrCloud, .acrHumming: AppLocale.string("ACRCloud")
+        case .melody: AppLocale.string("Melody")
+        case .lyrics: AppLocale.string("Sung lyrics")
+        case .metadata: AppLocale.string("Link metadata")
+        case .pageHint: AppLocale.string("Page attribution only")
+        case .user: AppLocale.string("You")
         }
     }
 
@@ -113,77 +113,77 @@ nonisolated enum Copy {
         for source in sources.sorted(by: { $0.score > $1.score }) {
             let name: String =
                 switch source.kind {
-                case .melody: String(localized: "Melody")
-                case .lyrics: String(localized: "Sung lyrics")
-                case .acrHumming: String(localized: "ACRCloud")
-                case .fingerprint: String(localized: "Shazam")
+                case .melody: AppLocale.string("Melody")
+                case .lyrics: AppLocale.string("Sung lyrics")
+                case .acrHumming: AppLocale.string("ACRCloud")
+                case .fingerprint: AppLocale.string("Shazam")
                 }
             if !names.contains(name) { names.append(name) }
         }
-        return names.formatted(.list(type: .and))
+        return names.formatted(.list(type: .and).locale(AppLocale.locale))
     }
 
     // MARK: Tiers
 
     static func tier(_ tier: CandidateTier) -> String {
         switch tier {
-        case .strong: String(localized: "Strong")
-        case .possible: String(localized: "Possible")
-        case .longShot: String(localized: "Long shot")
+        case .strong: AppLocale.string("Strong")
+        case .possible: AppLocale.string("Possible")
+        case .longShot: AppLocale.string("Long shot")
         }
     }
 
     static func tier(_ tier: Tier) -> String {
         switch tier {
-        case .confirmed: String(localized: "Confirmed")
-        case .likely: String(localized: "Likely")
-        case .possible: String(localized: "Possible")
-        case .unknown: String(localized: "ID")
+        case .confirmed: AppLocale.string("Confirmed")
+        case .likely: AppLocale.string("Likely")
+        case .possible: AppLocale.string("Possible")
+        case .unknown: AppLocale.string("ID")
         }
     }
 
     // MARK: Mix
 
     static func eta(milliseconds: UInt64?) -> String {
-        guard let milliseconds else { return String(localized: "Analyzing") }
-        if milliseconds < 60_000 { return String(localized: "Less than a minute left") }
+        guard let milliseconds else { return AppLocale.string("Analyzing") }
+        if milliseconds < 60_000 { return AppLocale.string("Less than a minute left") }
         let minutes = Int((Double(milliseconds) / 60_000).rounded(.up))
-        return String(localized: "About \(minutes) min left")
+        return AppLocale.format("About %lld min left", minutes)
     }
 
     static func identified(_ identified: Int, of total: Int) -> String {
-        String(localized: "\(identified) of \(total) identified")
+        AppLocale.format("%1$lld of %2$lld identified", identified, total)
     }
 
     static func identifiedOnly(_ count: Int) -> String {
-        String(localized: "\(count) identified")
+        AppLocale.format("%lld identified", count)
     }
 
     static func stopped(_ count: Int) -> String {
-        String(localized: "Stopped · \(count) identified")
+        AppLocale.format("Stopped · %lld identified", count)
     }
 
     static func tracksSoFar(_ count: Int) -> String {
-        String(localized: "\(count) tracks so far")
+        AppLocale.format("%lld tracks so far", count)
     }
 
     /// "Evidence" row of a mix segment. One loose-skew Shazam match (confidence 0.72)
     /// reads as pitch-shifted.
     static func evidence(_ evidence: [Evidence], confidence: Float) -> String {
         let shazam = evidence.filter { $0.source == .shazam }
-        if shazam.count >= 2 { return String(localized: "\(shazam.count) Shazam matches") }
+        if shazam.count >= 2 { return AppLocale.format("%lld Shazam matches", shazam.count) }
         if let acr = evidence.first(where: { $0.source == .acrCloud }) {
-            return String(localized: "ACRCloud, score \(Int((acr.score * 100).rounded()))")
+            return AppLocale.format("ACRCloud, score %lld", Int((acr.score * 100).rounded()))
         }
         if shazam.count == 1 {
-            return confidence >= 0.85 ? String(localized: "1 Shazam match") : String(localized: "1 Shazam match, pitch-shifted")
+            return confidence >= 0.85 ? AppLocale.string("1 Shazam match") : AppLocale.string("1 Shazam match, pitch-shifted")
         }
         if let first = evidence.first { return matchedBy(first.source, afterSeconds: nil) }
-        return String(localized: "Page attribution only")
+        return AppLocale.string("Page attribution only")
     }
 
     static func openSource(site: String, cue: String) -> String {
-        String(localized: "\(site) at \(cue)")
+        AppLocale.format("%1$@ at %2$@", site, cue)
     }
 
     // MARK: Services
@@ -196,7 +196,7 @@ nonisolated enum Copy {
         }
     }
 
-    static let customProvider = String(localized: "Custom")
+    static var customProvider: String { AppLocale.string("Custom") }
 
     static func name(of service: Service) -> String {
         switch service {
@@ -229,19 +229,23 @@ nonisolated enum Copy {
         case .yandexMusic: "Yandex Music"
         case .netEaseMusic: "NetEase Cloud Music"
         case .lastFm: "Last.fm"
-        case .web: String(localized: "Web")
+        case .web: AppLocale.string("Web")
         }
     }
 
     // MARK: Accessibility
 
     static func found(_ track: Track) -> String {
-        String(localized: "Found \(track.title) by \(track.artist)")
+        AppLocale.format("Found %1$@ by %2$@", track.title, track.artist)
     }
 
     static func possibleMatches(_ candidates: [Candidate]) -> String {
         guard let best = candidates.first else { return noMatch(.notFound) }
-        return String(
-            localized: "\(candidates.count) possible matches. Best: \(best.track.title) by \(best.track.artist), \(tier(best.tier))")
+        return AppLocale.format(
+            "%1$lld possible matches. Best: %2$@ by %3$@, %4$@",
+            candidates.count,
+            best.track.title,
+            best.track.artist,
+            tier(best.tier))
     }
 }

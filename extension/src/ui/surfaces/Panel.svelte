@@ -3,6 +3,7 @@
   import type { EngineClient } from '../../engine/client';
   import type { LibraryEntry, Segment } from '../../engine/types';
   import { t } from '../../i18n';
+  import { i18nState } from '../../i18n/reactive.svelte';
   import { isRunning, showsResult } from '../../models/stage';
   import { suggestProvider } from '../../providers/services';
   import AskSheet from '../components/AskSheet.svelte';
@@ -115,6 +116,7 @@
 
 <svelte:window onfocus={() => void surface.refreshTab()} {onkeydown} {onpaste} />
 
+{#key i18nState.language}
 <main class="panel" class:narrow bind:clientWidth={width}>
   <h1 class="sr-only">{t('app.name')}</h1>
   {#if !providers}
@@ -230,3 +232,4 @@
     />
   {/if}
 </main>
+{/key}

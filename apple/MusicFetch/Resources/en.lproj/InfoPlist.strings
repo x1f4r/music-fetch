@@ -1,0 +1,4 @@
+"NSMicrophoneUsageDescription" = "Music Fetch listens through the microphone to identify the song that is playing or the tune you hum.";
+"NSAudioCaptureUsageDescription" = "Music Fetch listens to audio playing on this Mac to identify songs.";
+"NSSpeechRecognitionUsageDescription" = "Music Fetch turns sung or spoken lyrics into text on this Mac to search for the song.";
+"Identify with Music Fetch" = "Identify with Music Fetch";
