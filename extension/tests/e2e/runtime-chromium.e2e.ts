@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import puppeteer, { type Browser, type Page } from 'puppeteer-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import packageJson from '../../package.json' with { type: 'json' };
 import { ARTIFACTS, HEADLESS, tempProfile } from './support';
 import { writeFileSync } from 'node:fs';
 import { E2E_OUTPUT, LONG_MIX_QUERY, LONG_SONG_MS, RUNTIME_E2E, echoed, eventsOf, micFile, rpc, sleep, startFixtureServer, trackEvents, useStubRecognizer, waitForSession, type FixtureServer } from './runtime-support';
@@ -260,7 +261,7 @@ describe.skipIf(!RUNTIME_E2E || !existsSync(CHROMIUM) || !existsSync(E2E_OUTPUT.
     const ytm = await probe('ytmusic', 'POST');
     expect(ytm.origin).toBe('https://music.youtube.com');
     expect(ytm.referer).toBe('https://music.youtube.com/');
-    expect((await probe('neutral'))['user-agent']).toMatch(/^MusicFetch\/1\.1\.0 /);
+    expect((await probe('neutral'))['user-agent']).toBe(`MusicFetch/${packageJson.version} (+https://github.com/x1f4r/music-fetch)`);
     // Without a rule nothing is added, and the user's cookie never goes along.
     expect((await probe('plain')).cookie).toBeUndefined();
 
