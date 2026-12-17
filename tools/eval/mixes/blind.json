@@ -1,0 +1,3110 @@
+{
+ "cases": [
+  {
+   "id": "rammor-summer-mix",
+   "kind": "mix",
+   "heldout": true,
+   "url": "https://www.youtube.com/watch?v=JL-YFJTxftU",
+   "note": "held out: pop/EDM DJ mix, 20 tracks; tracklist only in the uploader's pinned comment; blind set (never run while tuning)",
+   "tracks": [
+    {
+     "t": "0:00",
+     "artist": "DJ Snake, Justin Bieber",
+     "title": "Let Me Love You"
+    },
+    {
+     "t": "4:07",
+     "artist": "Rammor, Lonely Night",
+     "title": "Lost Your Love"
+    },
+    {
+     "t": "7:53",
+     "artist": "Jonas Blue, Dakota",
+     "title": "Fast Car (Club Mix)"
+    },
+    {
+     "t": "12:01",
+     "artist": "Rammor",
+     "title": "Walking In The Rain (feat. Aleesia)"
+    },
+    {
+     "t": "14:50",
+     "artist": "Route 94",
+     "title": "My Love (Alex Geluk Remix)"
+    },
+    {
+     "t": "18:51",
+     "artist": "Rammor, LissA, Chaël",
+     "title": "Lights Go Out"
+    },
+    {
+     "t": "21:34",
+     "artist": "Lonely Night, Ari, Lost Dreamers",
+     "title": "Lied To Me"
+    },
+    {
+     "t": "24:26",
+     "artist": "Lost Frequencies, Callum Scott",
+     "title": "Where Are You Now"
+    },
+    {
+     "t": "27:18",
+     "artist": "Kygo, Conrad",
+     "title": "Firestone (Rammor Remix)"
+    },
+    {
+     "t": "30:40",
+     "artist": "Calvin Harris, Rihanna",
+     "title": "This Is What You Came For"
+    },
+    {
+     "t": "34:32",
+     "artist": "Rammor",
+     "title": "Voices In My Head"
+    },
+    {
+     "t": "37:07",
+     "artist": "Alok, Bruno Martini, Zeeba",
+     "title": "Hear Me Now"
+    },
+    {
+     "t": "40:12",
+     "artist": "Rammor",
+     "title": "Higher"
+    },
+    {
+     "t": "42:32",
+     "artist": "Lonely Night, Ari, Ellou",
+     "title": "Endlessly"
+    },
+    {
+     "t": "45:34",
+     "artist": "David Guetta, Robin Schulz, Cheat Codes",
+     "title": "Shed A Light"
+    },
+    {
+     "t": "49:11",
+     "artist": "Kygo, Sandro Cavazza",
+     "title": "Happy Now"
+    },
+    {
+     "t": "52:18",
+     "artist": "Calvin Harris",
+     "title": "Summer"
+    },
+    {
+     "t": "56:41",
+     "artist": "Rammor",
+     "title": "Your Number"
+    },
+    {
+     "t": "59:25",
+     "artist": "Avicii",
+     "title": "Wake Me Up"
+    },
+    {
+     "t": "1:03:36",
+     "artist": "Rammor",
+     "title": "love me just a little"
+    }
+   ]
+  },
+  {
+   "id": "seventies-eighties-dance-soul-nonstop",
+   "kind": "mix",
+   "heldout": true,
+   "url": "https://www.youtube.com/watch?v=-rS1yX64IZc",
+   "note": "held out: 56-song non-stop disco/funk/pop compilation; chapters written \"Title - Artist\"; blind set (never run while tuning)",
+   "tracks": [
+    {
+     "t": "0:00",
+     "artist": "Tina Turner",
+     "title": "What's Love Got To Do With It"
+    },
+    {
+     "t": "2:12",
+     "artist": "ABBA",
+     "title": "Dancing Queen"
+    },
+    {
+     "t": "4:07",
+     "artist": "Bee Gees",
+     "title": "Stayin' Alive"
+    },
+    {
+     "t": "7:21",
+     "artist": "Yvonne Chaka Chaka",
+     "title": "Umqombothi"
+    },
+    {
+     "t": "10:35",
+     "artist": "Survivor",
+     "title": "Eye of the Tiger"
+    },
+    {
+     "t": "12:40",
+     "artist": "Imagination",
+     "title": "Just An Illusion"
+    },
+    {
+     "t": "14:12",
+     "artist": "Billy Ocean",
+     "title": "Loverboy"
+    },
+    {
+     "t": "16:32",
+     "artist": "Laura Branigan",
+     "title": "Self Control"
+    },
+    {
+     "t": "18:31",
+     "artist": "Fine Young Cannibals",
+     "title": "She Drives Me Crazy"
+    },
+    {
+     "t": "20:35",
+     "artist": "Diana Ross",
+     "title": "I'm Coming Out"
+    },
+    {
+     "t": "22:01",
+     "artist": "Baltimora",
+     "title": "Tarzan Boy"
+    },
+    {
+     "t": "23:44",
+     "artist": "Ace of Base",
+     "title": "Cruel Summer"
+    },
+    {
+     "t": "25:52",
+     "artist": "Whitney Houston",
+     "title": "I'm Your Baby Tonight"
+    },
+    {
+     "t": "29:22",
+     "artist": "Queen",
+     "title": "Another One Bites The Dust"
+    },
+    {
+     "t": "30:51",
+     "artist": "Kool & The Gang",
+     "title": "Get Down On It"
+    },
+    {
+     "t": "33:14",
+     "artist": "Spagna",
+     "title": "Call Me"
+    },
+    {
+     "t": "35:58",
+     "artist": "Rick Astley",
+     "title": "Never Gonna Give You Up"
+    },
+    {
+     "t": "38:24",
+     "artist": "The Whispers",
+     "title": "And The Beat Goes On"
+    },
+    {
+     "t": "40:32",
+     "artist": "Billy Ocean",
+     "title": "Caribbean Queen"
+    },
+    {
+     "t": "43:19",
+     "artist": "Chaka Khan",
+     "title": "I'm Every Woman"
+    },
+    {
+     "t": "45:24",
+     "artist": "Rick Astley",
+     "title": "Together Forever"
+    },
+    {
+     "t": "47:44",
+     "artist": "DeBarge",
+     "title": "Rhythm Of The Night"
+    },
+    {
+     "t": "49:57",
+     "artist": "Shannon",
+     "title": "Let The Music Play"
+    },
+    {
+     "t": "51:26",
+     "artist": "The Whispers",
+     "title": "Rock Steady"
+    },
+    {
+     "t": "54:00",
+     "artist": "Madonna",
+     "title": "Into The Groove"
+    },
+    {
+     "t": "57:05",
+     "artist": "Evelyn \"Champagne\" King",
+     "title": "Love Come Down"
+    },
+    {
+     "t": "1:00:20",
+     "artist": "Kool & The Gang",
+     "title": "Fresh"
+    },
+    {
+     "t": "1:02:13",
+     "artist": "Michael Jackson",
+     "title": "Billie Jean"
+    },
+    {
+     "t": "1:05:47",
+     "artist": "Prince",
+     "title": "I Wanna Be Your Lover"
+    },
+    {
+     "t": "1:07:49",
+     "artist": "Madonna",
+     "title": "Holiday"
+    },
+    {
+     "t": "1:10:46",
+     "artist": "Sister Sledge",
+     "title": "We Are Family"
+    },
+    {
+     "t": "1:12:07",
+     "artist": "Jimmy Cliff",
+     "title": "Hot Shot"
+    },
+    {
+     "t": "1:15:14",
+     "artist": "Michael Jackson",
+     "title": "Don't Stop 'Til You Get Enough"
+    },
+    {
+     "t": "1:18:16",
+     "artist": "Midnight Star",
+     "title": "Midas Touch"
+    },
+    {
+     "t": "1:20:37",
+     "artist": "Chic",
+     "title": "Le Freak"
+    },
+    {
+     "t": "1:22:31",
+     "artist": "The Human League",
+     "title": "Don't You Want Me"
+    },
+    {
+     "t": "1:25:31",
+     "artist": "Whitney Houston",
+     "title": "How Will I Know"
+    },
+    {
+     "t": "1:28:39",
+     "artist": "Whitney Houston",
+     "title": "I Wanna Dance With Somebody"
+    },
+    {
+     "t": "1:31:20",
+     "artist": "Cyndi Lauper",
+     "title": "Girls Just Want to Have Fun"
+    },
+    {
+     "t": "1:33:08",
+     "artist": "Madonna",
+     "title": "Causing a Commotion"
+    },
+    {
+     "t": "1:35:48",
+     "artist": "Donna Summer",
+     "title": "Hot Stuff"
+    },
+    {
+     "t": "1:37:39",
+     "artist": "Kool & The Gang",
+     "title": "Celebration"
+    },
+    {
+     "t": "1:40:28",
+     "artist": "Michael Jackson",
+     "title": "Thriller"
+    },
+    {
+     "t": "1:43:35",
+     "artist": "Michael Jackson",
+     "title": "Wanna Be Startin' Somethin'"
+    },
+    {
+     "t": "1:45:41",
+     "artist": "Prince",
+     "title": "1999"
+    },
+    {
+     "t": "1:48:20",
+     "artist": "Gloria Gaynor",
+     "title": "I Will Survive"
+    },
+    {
+     "t": "1:50:45",
+     "artist": "Earth, Wind & Fire",
+     "title": "September"
+    },
+    {
+     "t": "1:52:49",
+     "artist": "Eurythmics",
+     "title": "Sweet Dreams (Are Made of This)"
+    },
+    {
+     "t": "1:54:44",
+     "artist": "Prince",
+     "title": "When Doves Cry"
+    },
+    {
+     "t": "1:56:37",
+     "artist": "Salt-N-Pepa",
+     "title": "Push It"
+    },
+    {
+     "t": "1:58:57",
+     "artist": "Earth, Wind & Fire",
+     "title": "Let's Groove"
+    },
+    {
+     "t": "2:01:01",
+     "artist": "Rick James",
+     "title": "Super Freak"
+    },
+    {
+     "t": "2:02:20",
+     "artist": "Michael Jackson",
+     "title": "Beat It"
+    },
+    {
+     "t": "2:04:13",
+     "artist": "Wham!",
+     "title": "Wake Me Up Before You Go-Go"
+    },
+    {
+     "t": "2:06:12",
+     "artist": "Stevie Wonder",
+     "title": "Part-Time Lover"
+    },
+    {
+     "t": "2:09:19",
+     "artist": "The Pointer Sisters",
+     "title": "I'm So Excited"
+    }
+   ]
+  },
+  {
+   "id": "p1harmony-unique-album",
+   "kind": "mix",
+   "url": "https://www.youtube.com/watch?v=9VvYP7ZLI-c",
+   "note": "K-pop mini album, 6 tracks back to back; chapters with titles only",
+   "heldout": true,
+   "tracks": [
+    {
+     "t": "0:00",
+     "artist": "P1Harmony",
+     "title": "UNIQUE"
+    },
+    {
+     "t": "2:52",
+     "artist": "P1Harmony",
+     "title": "Pandemonium"
+    },
+    {
+     "t": "5:20",
+     "artist": "P1Harmony",
+     "title": "L.O.Y.L."
+    },
+    {
+     "t": "8:10",
+     "artist": "P1Harmony",
+     "title": "Wednesday Girl"
+    },
+    {
+     "t": "10:52",
+     "artist": "P1Harmony",
+     "title": "Triple 7"
+    },
+    {
+     "t": "13:18",
+     "artist": "P1Harmony",
+     "title": "ICE (VVS)"
+    }
+   ]
+  },
+  {
+   "id": "hard-techno-2025-back-lier",
+   "kind": "mix",
+   "url": "https://www.youtube.com/watch?v=hAc9i-WEIcQ",
+   "note": "hard techno DJ mix, 11 entries incl. an opening mashup (not scored)",
+   "heldout": true,
+   "tracks": [
+    {
+     "t": "0:00",
+     "artist": "ACINA & BONKA",
+     "title": "Voices In My Head x Freaks x Love Parade (Mashup)",
+     "id": true
+    },
+    {
+     "t": "0:41",
+     "artist": "Dimitri Vegas, Bountyhunter, Junkie Kid",
+     "title": "Woops (NOYSE HARD RAVE Remix)"
+    },
+    {
+     "t": "3:41",
+     "artist": "THNDERZ & EMVN",
+     "title": "UNO DOS TRES (EXTENDED MIX)"
+    },
+    {
+     "t": "5:40",
+     "artist": "Caravel",
+     "title": "Untz Untz"
+    },
+    {
+     "t": "8:31",
+     "artist": "BEAUZ, SMACK",
+     "title": "Bow Chi Bow"
+    },
+    {
+     "t": "10:40",
+     "artist": "Mitro",
+     "title": "No Hesitation"
+    },
+    {
+     "t": "13:58",
+     "artist": "",
+     "title": "Heroine (Samuel Moriero Remix)"
+    },
+    {
+     "t": "16:24",
+     "artist": "Moji",
+     "title": "Symphony 165"
+    },
+    {
+     "t": "20:05",
+     "artist": "DJSM, Samuel Moriero",
+     "title": "EMERGENCY"
+    },
+    {
+     "t": "23:52",
+     "artist": "Polarity",
+     "title": "The Days (Notion Remix)"
+    },
+    {
+     "t": "26:52",
+     "artist": "Wanton",
+     "title": "Vielleicht Vielleicht (remix)"
+    }
+   ]
+  },
+  {
+   "id": "hypertechno-remixes-2023",
+   "kind": "mix",
+   "url": "https://www.youtube.com/watch?v=PcAImDhVpSk",
+   "note": "hypertechno remixes of pop songs, 13 entries; times listed with titles only, names in a separate numbered list",
+   "heldout": true,
+   "tracks": [
+    {
+     "t": "0:00",
+     "artist": "LMFAO",
+     "title": "Party Rock Anthem (Janis Gruber Remix)"
+    },
+    {
+     "t": "1:36",
+     "artist": "OneRepublic",
+     "title": "All The Right Moves (Nik Taylor Remix)"
+    },
+    {
+     "t": "3:49",
+     "artist": "Sia",
+     "title": "Elastic Heart (Techno Remix)"
+    },
+    {
+     "t": "6:56",
+     "artist": "Clean Bandit, Zara Larsson",
+     "title": "Symphony (NO EMOTION Techno Remix)"
+    },
+    {
+     "t": "8:57",
+     "artist": "Rihanna",
+     "title": "Only Girl (In The World) (Hyper Kenzo Remix)",
+     "aka": [
+      {
+       "artist": "Hyper Kenzo",
+       "title": "Only Girl (In The World)"
+      }
+     ]
+    },
+    {
+     "t": "12:42",
+     "artist": "",
+     "title": "Colors",
+     "id": true
+    },
+    {
+     "t": "13:06",
+     "artist": "Destiny's Child",
+     "title": "Say My Name (Ely Oaks Remix)",
+     "aka": [
+      {
+       "artist": "Ely Oaks",
+       "title": "Say My Name"
+      }
+     ]
+    },
+    {
+     "t": "15:26",
+     "artist": "Yiruma",
+     "title": "River Flows In You (Neptunica Remix)",
+     "aka": [
+      {
+       "artist": "Neptunica",
+       "title": "River Flows In You"
+      }
+     ]
+    },
+    {
+     "t": "16:22",
+     "artist": "Ellie Goulding",
+     "title": "Burn (Hyper Kenzo Hypertechno Remix)"
+    },
+    {
+     "t": "18:51",
+     "artist": "Birdy",
+     "title": "Wings (NO EMOTION Techno Remix)"
+    },
+    {
+     "t": "21:16",
+     "artist": "Chris Brown",
+     "title": "Forever (Jesse Bloch Hyper Techno Remix)"
+    },
+    {
+     "t": "24:08",
+     "artist": "Cher",
+     "title": "Believe (Jesse Bloch Remix)",
+     "aka": [
+      {
+       "artist": "Jesse Bloch",
+       "title": "Believe"
+      }
+     ]
+    },
+    {
+     "t": "26:59",
+     "artist": "Nena",
+     "title": "Irgendwie Irgendwo Irgendwann (NO EMOTION Techno Remix)",
+     "aka": [
+      {
+       "artist": "NO EMOTION",
+       "title": "Irgendwie Irgendwo Irgendwann"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "seventies-hits-nostalgia-playlist",
+   "kind": "mix",
+   "url": "https://www.youtube.com/watch?v=avWbTJb1-go",
+   "note": "70s hits playlist, 6 full songs",
+   "heldout": true,
+   "tracks": [
+    {
+     "t": "0:08",
+     "artist": "Bee Gees",
+     "title": "Stayin' Alive"
+    },
+    {
+     "t": "4:09",
+     "artist": "Redbone",
+     "title": "Come And Get Your Love"
+    },
+    {
+     "t": "7:36",
+     "artist": "Earth, Wind & Fire",
+     "title": "Boogie Wonderland"
+    },
+    {
+     "t": "12:27",
+     "artist": "Bee Gees",
+     "title": "Night Fever"
+    },
+    {
+     "t": "15:58",
+     "artist": "Michael Jackson",
+     "title": "Don’t Stop 'Til You Get Enough"
+    },
+    {
+     "t": "22:03",
+     "artist": "Kiss",
+     "title": "I Was Made For Lovin' You"
+    }
+   ]
+  },
+  {
+   "id": "lets-boogie-80s-funk",
+   "kind": "mix",
+   "url": "https://www.youtube.com/watch?v=N-SsqJneQGU",
+   "note": "80s funk and R&B DJ mix with blends, 18 tracks; ranges written \"Title - Artist\"",
+   "heldout": true,
+   "tracks": [
+    {
+     "t": "0:00",
+     "artist": "George Benson",
+     "title": "Give Me The Night"
+    },
+    {
+     "t": "2:03",
+     "artist": "George Clinton",
+     "title": "Atomic Dog"
+    },
+    {
+     "t": "5:05",
+     "artist": "Indeep",
+     "title": "Last Night A DJ Saved My Life"
+    },
+    {
+     "t": "7:25",
+     "artist": "Kool & The Gang",
+     "title": "Get Down On It"
+    },
+    {
+     "t": "9:15",
+     "artist": "Luther Vandross",
+     "title": "Never Too Much"
+    },
+    {
+     "t": "11:45",
+     "artist": "Lakeside",
+     "title": "Fantastic Voyage"
+    },
+    {
+     "t": "12:53",
+     "artist": "Patrice Rushen",
+     "title": "Forget Me Nots"
+    },
+    {
+     "t": "15:23",
+     "artist": "Carl Carlton",
+     "title": "She's a Bad Mama Jama (She's Built, She's Stacked)"
+    },
+    {
+     "t": "17:37",
+     "artist": "The Whispers",
+     "title": "Rock Steady"
+    },
+    {
+     "t": "20:45",
+     "artist": "Cameo",
+     "title": "Word Up"
+    },
+    {
+     "t": "22:30",
+     "artist": "The Gap Band",
+     "title": "Burn Rubber On Me"
+    },
+    {
+     "t": "25:08",
+     "artist": "Midnight Star",
+     "title": "Midas Touch"
+    },
+    {
+     "t": "27:40",
+     "artist": "SOS Band",
+     "title": "Take Your Time"
+    },
+    {
+     "t": "30:24",
+     "artist": "Chic",
+     "title": "Le Freak"
+    },
+    {
+     "t": "32:56",
+     "artist": "Rick James",
+     "title": "Give it to me Baby"
+    },
+    {
+     "t": "36:23",
+     "artist": "The Gap Band",
+     "title": "You Dropped A bomb"
+    },
+    {
+     "t": "39:06",
+     "artist": "Rick James",
+     "title": "Super Freak"
+    },
+    {
+     "t": "40:19",
+     "artist": "Dazz Band",
+     "title": "Let It Whip"
+    }
+   ]
+  },
+  {
+   "id": "slow-wine-afro-caribbean",
+   "kind": "mix",
+   "url": "https://www.youtube.com/watch?v=zR5LPdfCmoo",
+   "note": "dancehall, afrobeats and kompa DJ mix, 39 entries, short blends; one song cut by the uploader (not scored)",
+   "heldout": true,
+   "tracks": [
+    {
+     "t": "0:00",
+     "artist": "Dexta Daps",
+     "title": "Twinkle"
+    },
+    {
+     "t": "1:07",
+     "artist": "Shenseea",
+     "title": "Foreplay"
+    },
+    {
+     "t": "2:13",
+     "artist": "Vybz Kartel",
+     "title": "Virginity"
+    },
+    {
+     "t": "3:41",
+     "artist": "Popcaan",
+     "title": "Fall In Love"
+    },
+    {
+     "t": "5:09",
+     "artist": "Kalado",
+     "title": "Bring Life"
+    },
+    {
+     "t": "6:12",
+     "artist": "Mavado",
+     "title": "When You Feel Lonely"
+    },
+    {
+     "t": "7:26",
+     "artist": "Skeete",
+     "title": "Woah Woah"
+    },
+    {
+     "t": "9:11",
+     "artist": "Gyptian",
+     "title": "Wine Slow"
+    },
+    {
+     "t": "10:25",
+     "artist": "Alkaline",
+     "title": "Move Mountains"
+    },
+    {
+     "t": "12:09",
+     "artist": "Alkaline",
+     "title": "Side Chick"
+    },
+    {
+     "t": "13:12",
+     "artist": "Skeete",
+     "title": "Set It Arff"
+    },
+    {
+     "t": "14:25",
+     "artist": "Skeete",
+     "title": "Tek Buddy"
+    },
+    {
+     "t": "16:11",
+     "artist": "AMARIA BB",
+     "title": "Slow Motion"
+    },
+    {
+     "t": "17:34",
+     "artist": "Malik English & SoDan",
+     "title": "Lonely Riddim"
+    },
+    {
+     "t": "18:16",
+     "artist": "Drake",
+     "title": "Controlla"
+    },
+    {
+     "t": "18:57",
+     "artist": "Shenseea",
+     "title": "Waistline"
+    },
+    {
+     "t": "20:15",
+     "artist": "Rihanna feat. Drake",
+     "title": "Work"
+    },
+    {
+     "t": "21:30",
+     "artist": "Tory Lanez",
+     "title": "LUV"
+    },
+    {
+     "t": "22:30",
+     "artist": "Tyla & Wizkid",
+     "title": "DYNAMITE",
+     "id": true
+    },
+    {
+     "t": "24:07",
+     "artist": "Ayra Starr",
+     "title": "Hot Body"
+    },
+    {
+     "t": "25:44",
+     "artist": "DJ Frass & Shenseea",
+     "title": "Good Comfort"
+    },
+    {
+     "t": "26:23",
+     "artist": "Tina (HoodCelebrityy)",
+     "title": "Walking Trophy"
+    },
+    {
+     "t": "27:31",
+     "artist": "Machel Montano & Afro B",
+     "title": "Slow Wine"
+    },
+    {
+     "t": "29:26",
+     "artist": "Burna Boy feat. Popcaan",
+     "title": "Toni-Ann Singh"
+    },
+    {
+     "t": "30:54",
+     "artist": "Popcaan",
+     "title": "Wine For Me"
+    },
+    {
+     "t": "32:09",
+     "artist": "Wayne Wonder",
+     "title": "No Letting Go"
+    },
+    {
+     "t": "33:08",
+     "artist": "Kevin Lyttle",
+     "title": "Turn Me On"
+    },
+    {
+     "t": "34:34",
+     "artist": "Runtown & Wizkid",
+     "title": "Bend Down Pause"
+    },
+    {
+     "t": "35:49",
+     "artist": "Rupee",
+     "title": "Tempted to Touch"
+    },
+    {
+     "t": "36:46",
+     "artist": "Burna Boy",
+     "title": "On the Low"
+    },
+    {
+     "t": "38:21",
+     "artist": "Joé Dwèt Filé",
+     "title": "4 Kampé"
+    },
+    {
+     "t": "39:42",
+     "artist": "T-VICE",
+     "title": "Moving On"
+    },
+    {
+     "t": "43:15",
+     "artist": "Dj Frej",
+     "title": "Longue Vie (Kompa Gouyad)"
+    },
+    {
+     "t": "44:32",
+     "artist": "Kaysha",
+     "title": "Something Going On (Kompa Gouyad Extended Mix)"
+    },
+    {
+     "t": "47:02",
+     "artist": "Joé Dwèt Filé",
+     "title": "Spéciale"
+    },
+    {
+     "t": "48:41",
+     "artist": "Joé Dwèt Filé",
+     "title": "Fem voyé"
+    },
+    {
+     "t": "49:49",
+     "artist": "Fanny J",
+     "title": "Ancrée à ton port"
+    },
+    {
+     "t": "51:57",
+     "artist": "Joé Dwèt Filé",
+     "title": "Pozisyon (Fem voyé 2)"
+    },
+    {
+     "t": "55:43",
+     "artist": "Dj Keishawn & Curtis Kane",
+     "title": "3X CANON"
+    }
+   ]
+  },
+  {
+   "id": "ukf-dnb-best-of-2025",
+   "kind": "mix",
+   "url": "https://www.youtube.com/watch?v=abhfer_BNoQ",
+   "note": "drum and bass year mix, 57 tracks in 62 minutes (about a minute each); two entries missing from the chapters restored from the description",
+   "heldout": true,
+   "tracks": [
+    {
+     "t": "0:00",
+     "artist": "Kanine",
+     "title": "Feel The Vibration"
+    },
+    {
+     "t": "0:55",
+     "artist": "Freaks & Geeks & Kelli-Leigh",
+     "title": "Ignite"
+    },
+    {
+     "t": "1:51",
+     "artist": "Matrix & Futurebound",
+     "title": "Motivation (ft. Miss Trouble)"
+    },
+    {
+     "t": "2:33",
+     "artist": "Business As Usual",
+     "title": "Take Control (feat. Aria)"
+    },
+    {
+     "t": "3:17",
+     "artist": "Etherwood",
+     "title": "Deep Dive"
+    },
+    {
+     "t": "4:09",
+     "artist": "Metrik x Rou Reynolds x Filthy Pig",
+     "title": "Hole"
+    },
+    {
+     "t": "5:49",
+     "artist": "Subsonic",
+     "title": "Underwater"
+    },
+    {
+     "t": "7:17",
+     "artist": "Friction x Circadian",
+     "title": "Interstellar"
+    },
+    {
+     "t": "8:12",
+     "artist": "Noisia & The Upbeats",
+     "title": "Dead Limit (Simula Remix)"
+    },
+    {
+     "t": "8:56",
+     "artist": "The Sauce",
+     "title": "The Beat"
+    },
+    {
+     "t": "10:03",
+     "artist": "Catching Cairo, LZee & Bastion",
+     "title": "Open Season"
+    },
+    {
+     "t": "10:46",
+     "artist": "REAPER",
+     "title": "BODY BAG"
+    },
+    {
+     "t": "11:25",
+     "artist": "T & Sugah",
+     "title": "Ayaya"
+    },
+    {
+     "t": "12:31",
+     "artist": "Grafix & Raphaella",
+     "title": "Memories"
+    },
+    {
+     "t": "13:38",
+     "artist": "Andromedik & Kanine",
+     "title": "Ascension"
+    },
+    {
+     "t": "15:02",
+     "artist": "Blossom",
+     "title": "Stronger"
+    },
+    {
+     "t": "16:12",
+     "artist": "Circadian",
+     "title": "Flamethrower (ft. Cody Frost)"
+    },
+    {
+     "t": "17:18",
+     "artist": "Grafix",
+     "title": "We're On Fire (ft. Madishu)"
+    },
+    {
+     "t": "18:57",
+     "artist": "Kneecap",
+     "title": "No Comment (ft. Sub Focus)"
+    },
+    {
+     "t": "19:31",
+     "artist": "Habstrakt",
+     "title": "Don't Let Me Down ft.Julienne By (Synergy remix)"
+    },
+    {
+     "t": "20:25",
+     "artist": "goddard. & Glacier Baby",
+     "title": "Lights Out"
+    },
+    {
+     "t": "21:33",
+     "artist": "Emba & Lily Denning",
+     "title": "Feel Alive"
+    },
+    {
+     "t": "23:00",
+     "artist": "Born on Road x A Little Sound",
+     "title": "Reload"
+    },
+    {
+     "t": "23:34",
+     "artist": "WINK",
+     "title": "intheclub"
+    },
+    {
+     "t": "25:18",
+     "artist": "Flava D x MPH",
+     "title": "Blush (ft. Paige Eliza)"
+    },
+    {
+     "t": "26:35",
+     "artist": "Jolliffe & Liam Bailey",
+     "title": "Let the Sunshine"
+    },
+    {
+     "t": "28:15",
+     "artist": "Umbra & Sydney Bryce",
+     "title": "I Can Feel You Again"
+    },
+    {
+     "t": "29:09",
+     "artist": "IVY x A Little Sound",
+     "title": "Can't Love Me"
+    },
+    {
+     "t": "30:33",
+     "artist": "Brookes Brothers",
+     "title": "Memories"
+    },
+    {
+     "t": "31:39",
+     "artist": "Hedex, E.Motion & Jozzy",
+     "title": "Can't Decide"
+    },
+    {
+     "t": "32:35",
+     "artist": "Hybrid Minds & homesick",
+     "title": "Rescue Lights"
+    },
+    {
+     "t": "34:13",
+     "artist": "Lens X Emily Makis",
+     "title": "Danger Zone"
+    },
+    {
+     "t": "35:20",
+     "artist": "Modestep",
+     "title": "Limerence (ft. Cassyette)"
+    },
+    {
+     "t": "36:28",
+     "artist": "Brookes Brothers",
+     "title": "Big Love"
+    },
+    {
+     "t": "37:32",
+     "artist": "Lee Mvtthews, Kelli-Leigh",
+     "title": "Ride The Energy"
+    },
+    {
+     "t": "38:38",
+     "artist": "Hedex & Maverick Sabre",
+     "title": "I Knew That This Was Love"
+    },
+    {
+     "t": "40:43",
+     "artist": "Apparition",
+     "title": "Fragile"
+    },
+    {
+     "t": "41:13",
+     "artist": "Refracta & Charlotte X",
+     "title": "Atmosphere"
+    },
+    {
+     "t": "41:47",
+     "artist": "Wilkinson",
+     "title": "Back To Life"
+    },
+    {
+     "t": "43:47",
+     "artist": "Break & SOLAH",
+     "title": "Raise Your Hands"
+    },
+    {
+     "t": "44:43",
+     "artist": "Break",
+     "title": "Don't You Ever Stop (Calyx Remix)"
+    },
+    {
+     "t": "45:46",
+     "artist": "Hoax & Javeon",
+     "title": "Your Eyes"
+    },
+    {
+     "t": "47:14",
+     "artist": "1991",
+     "title": "Get a Good Feeling"
+    },
+    {
+     "t": "48:32",
+     "artist": "Break",
+     "title": "Natural Way ft. MC Fats (Break Remix)"
+    },
+    {
+     "t": "50:00",
+     "artist": "Hedex, ArrDee, Digital Farm Animals",
+     "title": "Same Cycle"
+    },
+    {
+     "t": "50:44",
+     "artist": "Break",
+     "title": "Another Life (Mefjus Remix)"
+    },
+    {
+     "t": "51:39",
+     "artist": "ROVA",
+     "title": "EYES ON ME (VIP)"
+    },
+    {
+     "t": "52:26",
+     "artist": "Urbandawn",
+     "title": "Come Together (2025 VIP)"
+    },
+    {
+     "t": "54:00",
+     "artist": "Born On Road & Brodie",
+     "title": "Flowers"
+    },
+    {
+     "t": "55:06",
+     "artist": "Shapeshifter",
+     "title": "Block Party (Unglued Remix)"
+    },
+    {
+     "t": "56:12",
+     "artist": "Enei",
+     "title": "Runaway With You (ft. Cameron Hayes)"
+    },
+    {
+     "t": "57:40",
+     "artist": "A.M.C",
+     "title": "Liftoff"
+    },
+    {
+     "t": "58:30",
+     "artist": "1991 x Rova",
+     "title": "Hijack"
+    },
+    {
+     "t": "59:20",
+     "artist": "Bensley",
+     "title": "Pinger"
+    },
+    {
+     "t": "1:00:04",
+     "artist": "Blooom & Wolfy Lights",
+     "title": "Born Again"
+    },
+    {
+     "t": "1:00:45",
+     "artist": "Culture Shock & Sarah de Warren",
+     "title": "All The Things She Said"
+    },
+    {
+     "t": "1:01:32",
+     "artist": "Danny Byrd & Exile",
+     "title": "Higher"
+    }
+   ]
+  },
+  {
+   "id": "kiasmos-cercle-sisteron",
+   "kind": "mix",
+   "url": "https://www.youtube.com/watch?v=cxvdImFbNyQ",
+   "note": "live electronic set (Kiasmos playing their own songs), 16 entries",
+   "heldout": true,
+   "tracks": [
+    {
+     "t": "0:00",
+     "artist": "Kiasmos",
+     "title": "Grown"
+    },
+    {
+     "t": "4:16",
+     "artist": "Kiasmos",
+     "title": "Looped"
+    },
+    {
+     "t": "10:25",
+     "artist": "Kiasmos",
+     "title": "Laced"
+    },
+    {
+     "t": "14:12",
+     "artist": "Kiasmos",
+     "title": "Bound"
+    },
+    {
+     "t": "18:40",
+     "artist": "Kiasmos",
+     "title": "Sisteron"
+    },
+    {
+     "t": "23:21",
+     "artist": "Kiasmos",
+     "title": "Sailed"
+    },
+    {
+     "t": "28:33",
+     "artist": "Kiasmos",
+     "title": "Told"
+    },
+    {
+     "t": "33:48",
+     "artist": "Kiasmos",
+     "title": "Blurred"
+    },
+    {
+     "t": "39:26",
+     "artist": "Kiasmos",
+     "title": "Flown"
+    },
+    {
+     "t": "44:17",
+     "artist": "Kiasmos",
+     "title": "Burst"
+    },
+    {
+     "t": "48:55",
+     "artist": "Kiasmos",
+     "title": "Spun"
+    },
+    {
+     "t": "52:57",
+     "artist": "Kiasmos",
+     "title": "Thrown"
+    },
+    {
+     "t": "1:00:14",
+     "artist": "Kiasmos",
+     "title": "Burnt"
+    },
+    {
+     "t": "1:05:40",
+     "artist": "Kiasmos",
+     "title": "Gaunt"
+    },
+    {
+     "t": "1:09:40",
+     "artist": "Kiasmos",
+     "title": "Squared"
+    },
+    {
+     "t": "1:14:30",
+     "artist": "Kiasmos",
+     "title": "Bent"
+    }
+   ]
+  },
+  {
+   "id": "deep-house-remixes-80s",
+   "kind": "mix",
+   "url": "https://www.youtube.com/watch?v=RnpvCHE2h7g",
+   "note": "continuous mix of 18 deep house remixes of 80s hits (versions matter)",
+   "heldout": true,
+   "tracks": [
+    {
+     "t": "0:00",
+     "artist": "Madonna",
+     "title": "Live To Tell (Luca Debonaire Omerta Mix)"
+    },
+    {
+     "t": "4:53",
+     "artist": "Frankie Goes To Hollywood",
+     "title": "Relax (DJ Kaktuz Remix)"
+    },
+    {
+     "t": "8:57",
+     "artist": "INXS",
+     "title": "Need You Tonight (Luca Debonaire & Kiki Doll Remix)"
+    },
+    {
+     "t": "12:18",
+     "artist": "Tina Turner",
+     "title": "What's Love Got To Do With It (Zimmer Rework)"
+    },
+    {
+     "t": "16:39",
+     "artist": "Michael Jackson",
+     "title": "Human Nature (Luca Debonaire & Robert Feelgood NuDisco Mix)"
+    },
+    {
+     "t": "21:04",
+     "artist": "Madonna",
+     "title": "Holiday (Luca Debonaire & DJ Marlon 2K18 Summer Mix)"
+    },
+    {
+     "t": "27:41",
+     "artist": "Bon Jovi",
+     "title": "Livin’ On A Prayer (DJ Arkadiy Gabana & Alex Dolce Remix)"
+    },
+    {
+     "t": "32:02",
+     "artist": "Europe",
+     "title": "The Final Countdown (DJ Kaktuz Remix)"
+    },
+    {
+     "t": "36:38",
+     "artist": "Madonna",
+     "title": "Like A Prayer (Maxim Andreev Remix)"
+    },
+    {
+     "t": "40:40",
+     "artist": "The Police",
+     "title": "Every Breath You Take (DJ Kaktuz Remix)"
+    },
+    {
+     "t": "43:51",
+     "artist": "Fine Young Cannibals",
+     "title": "She Drives Me Crazy (Luca Debonaire & Xenia Ghali Club Mix)"
+    },
+    {
+     "t": "48:00",
+     "artist": "Cutting Crew",
+     "title": "(I Just) Died In Your Arms (Dj Nikos Villa Remix)"
+    },
+    {
+     "t": "53:35",
+     "artist": "Queen",
+     "title": "Radio GaGa (Luca Debonaire Omerta Mix)"
+    },
+    {
+     "t": "58:49",
+     "artist": "Daryl Hall & John Oates",
+     "title": "Maneater (Luca Debonaire Club Mix)"
+    },
+    {
+     "t": "1:03:07",
+     "artist": "Sade",
+     "title": "Smooth Operator (Maxim Andreev Nu Disco Mix)"
+    },
+    {
+     "t": "1:08:06",
+     "artist": "Madonna",
+     "title": "Borderline (Luca Debonaire Omerta Mix)"
+    },
+    {
+     "t": "1:14:08",
+     "artist": "Technotronic",
+     "title": "Pump Up The Jam (Sergey Kutsuev Remix)"
+    },
+    {
+     "t": "1:17:12",
+     "artist": "A-Ha",
+     "title": "Take On Me (DJ Kaktuz Remix)"
+    }
+   ]
+  },
+  {
+   "id": "gludmun-90s-2000s-pop",
+   "kind": "mix",
+   "url": "https://www.youtube.com/watch?v=gHEGJTzn4y8",
+   "note": "90s and 2000s pop DJ mix, 31 tracks",
+   "heldout": true,
+   "tracks": [
+    {
+     "t": "0:00",
+     "artist": "Gabrielle",
+     "title": "Out Of Reach"
+    },
+    {
+     "t": "3:04",
+     "artist": "M2M",
+     "title": "The Day You Went Away"
+    },
+    {
+     "t": "5:21",
+     "artist": "Britney Spears",
+     "title": "Sometimes"
+    },
+    {
+     "t": "7:54",
+     "artist": "Backstreet Boys",
+     "title": "I Want It That Way"
+    },
+    {
+     "t": "10:00",
+     "artist": "Blue",
+     "title": "Best In Me"
+    },
+    {
+     "t": "12:14",
+     "artist": "Sixpence None The Richer",
+     "title": "Kiss Me"
+    },
+    {
+     "t": "13:54",
+     "artist": "Take That",
+     "title": "How Deep Is Your Love"
+    },
+    {
+     "t": "16:07",
+     "artist": "Craig David",
+     "title": "Don’t Love You No More (I’m Sorry)"
+    },
+    {
+     "t": "18:56",
+     "artist": "Simply Red",
+     "title": "Stars"
+    },
+    {
+     "t": "21:08",
+     "artist": "Backstreet Boys",
+     "title": "As Long As You Love Me"
+    },
+    {
+     "t": "23:01",
+     "artist": "Atomic Kitten",
+     "title": "The Tide Is High"
+    },
+    {
+     "t": "25:21",
+     "artist": "Gareth Gates",
+     "title": "Anyone Of Us (Stupid Mistake)"
+    },
+    {
+     "t": "27:51",
+     "artist": "BBMAK",
+     "title": "Back Here"
+    },
+    {
+     "t": "30:21",
+     "artist": "Backstreet Boys",
+     "title": "Quit Playing Games (With My Heart)"
+    },
+    {
+     "t": "32:59",
+     "artist": "Mariah Carey",
+     "title": "Fantasy"
+    },
+    {
+     "t": "35:10",
+     "artist": "Mandy Moore",
+     "title": "Candy"
+    },
+    {
+     "t": "36:53",
+     "artist": "Play",
+     "title": "Cinderella"
+    },
+    {
+     "t": "39:18",
+     "artist": "Vanessa Carlton",
+     "title": "A Thousand Miles"
+    },
+    {
+     "t": "40:59",
+     "artist": "A*Teens",
+     "title": "Sugar Rush"
+    },
+    {
+     "t": "42:48",
+     "artist": "Britney Spears",
+     "title": "Lucky"
+    },
+    {
+     "t": "44:36",
+     "artist": "Blue",
+     "title": "One Love"
+    },
+    {
+     "t": "46:45",
+     "artist": "Atomic Kitten",
+     "title": "Whole Again"
+    },
+    {
+     "t": "48:34",
+     "artist": "M2M",
+     "title": "Don’t Say You Love Me"
+    },
+    {
+     "t": "50:37",
+     "artist": "LFO",
+     "title": "Girl On TV"
+    },
+    {
+     "t": "52:17",
+     "artist": "Westlife",
+     "title": "If I Let You Go"
+    },
+    {
+     "t": "54:32",
+     "artist": "98º",
+     "title": "Invisible Man"
+    },
+    {
+     "t": "57:10",
+     "artist": "All-4-One",
+     "title": "I Can Love You Like That"
+    },
+    {
+     "t": "58:21",
+     "artist": "Shayne Ward",
+     "title": "Until You"
+    },
+    {
+     "t": "1:00:52",
+     "artist": "Savage Garden",
+     "title": "I Knew I Loved You"
+    },
+    {
+     "t": "1:03:03",
+     "artist": "98º",
+     "title": "The Hardest Thing"
+    },
+    {
+     "t": "1:05:39",
+     "artist": "M2M",
+     "title": "Pretty Boy"
+    }
+   ]
+  },
+  {
+   "id": "disco-fever-forever",
+   "kind": "mix",
+   "url": "https://www.youtube.com/watch?v=Yc8o4564K3k",
+   "note": "70s disco compilation, 33 full songs",
+   "heldout": true,
+   "tracks": [
+    {
+     "t": "0:00",
+     "artist": "Anita Ward",
+     "title": "Ring My Bell"
+    },
+    {
+     "t": "3:32",
+     "artist": "Lipps Inc.",
+     "title": "Funkytown"
+    },
+    {
+     "t": "6:18",
+     "artist": "Bee Gees",
+     "title": "Stayin' Alive"
+    },
+    {
+     "t": "10:27",
+     "artist": "Chic",
+     "title": "Le Freak"
+    },
+    {
+     "t": "14:08",
+     "artist": "Cheryl Lynn",
+     "title": "Got to Be Real"
+    },
+    {
+     "t": "17:33",
+     "artist": "ABBA",
+     "title": "Dancing Queen"
+    },
+    {
+     "t": "21:27",
+     "artist": "Amii Stewart",
+     "title": "Knock on Wood"
+    },
+    {
+     "t": "25:16",
+     "artist": "Baccara",
+     "title": "Yes Sir, I Can Boogie"
+    },
+    {
+     "t": "28:20",
+     "artist": "Barry White",
+     "title": "You're The First, The Last, My Everything"
+    },
+    {
+     "t": "32:52",
+     "artist": "Bee Gees",
+     "title": "Night Fever"
+    },
+    {
+     "t": "36:21",
+     "artist": "Boney M.",
+     "title": "Daddy Cool"
+    },
+    {
+     "t": "39:48",
+     "artist": "Cerrone",
+     "title": "Give Me Love"
+    },
+    {
+     "t": "43:44",
+     "artist": "The Trammps",
+     "title": "Disco Inferno"
+    },
+    {
+     "t": "47:29",
+     "artist": "Donna Summer",
+     "title": "I Feel Love"
+    },
+    {
+     "t": "51:19",
+     "artist": "Earth, Wind & Fire",
+     "title": "Boogie Wonderland"
+    },
+    {
+     "t": "56:13",
+     "artist": "Giorgio Moroder",
+     "title": "From Here To Eternity"
+    },
+    {
+     "t": "1:00:01",
+     "artist": "Gloria Gaynor",
+     "title": "I Will Survive"
+    },
+    {
+     "t": "1:03:15",
+     "artist": "Chic",
+     "title": "Good Times"
+    },
+    {
+     "t": "1:07:08",
+     "artist": "Harold Melvin & The Blue Notes",
+     "title": "The Love I Lost"
+    },
+    {
+     "t": "1:10:26",
+     "artist": "Heatwave",
+     "title": "Boogie Nights"
+    },
+    {
+     "t": "1:13:44",
+     "artist": "Donna Summer",
+     "title": "Hot Stuff"
+    },
+    {
+     "t": "1:17:33",
+     "artist": "Kool & The Gang",
+     "title": "Ladies Night"
+    },
+    {
+     "t": "1:21:09",
+     "artist": "Gloria Gaynor",
+     "title": "Never Can Say Goodbye"
+    },
+    {
+     "t": "1:24:56",
+     "artist": "Odyssey",
+     "title": "Native New Yorker"
+    },
+    {
+     "t": "1:29:18",
+     "artist": "Patrick Hernandez",
+     "title": "Born to Be Alive"
+    },
+    {
+     "t": "1:32:29",
+     "artist": "Peaches & Herb",
+     "title": "Shake Your Groove Thing"
+    },
+    {
+     "t": "1:35:45",
+     "artist": "Rose Royce",
+     "title": "Car Wash"
+    },
+    {
+     "t": "1:39:02",
+     "artist": "Silver Convention",
+     "title": "Fly, Robin, Fly"
+    },
+    {
+     "t": "1:43:59",
+     "artist": "Sister Sledge",
+     "title": "We Are Family"
+    },
+    {
+     "t": "1:47:30",
+     "artist": "Tavares",
+     "title": "Heaven Must Be Missing An Angel"
+    },
+    {
+     "t": "1:50:56",
+     "artist": "The Jacksons",
+     "title": "Blame It on the Boogie"
+    },
+    {
+     "t": "1:54:29",
+     "artist": "Thelma Houston",
+     "title": "Don't Leave Me This Way"
+    },
+    {
+     "t": "1:58:04",
+     "artist": "Village People",
+     "title": "YMCA"
+    }
+   ]
+  },
+  {
+   "id": "prince-4ever",
+   "kind": "mix",
+   "url": "https://www.youtube.com/watch?v=tTwyVNnfjzU",
+   "note": "artist greatest hits, 40 full songs; titles only",
+   "heldout": true,
+   "tracks": [
+    {
+     "t": "0:00",
+     "artist": "Prince",
+     "title": "1999"
+    },
+    {
+     "t": "3:38",
+     "artist": "Prince",
+     "title": "Little Red Corvette"
+    },
+    {
+     "t": "6:47",
+     "artist": "Prince",
+     "title": "When Doves Cry"
+    },
+    {
+     "t": "10:35",
+     "artist": "Prince",
+     "title": "Let's Go Crazy"
+    },
+    {
+     "t": "14:24",
+     "artist": "Prince",
+     "title": "Raspberry Beret"
+    },
+    {
+     "t": "17:59",
+     "artist": "Prince",
+     "title": "I Wanna Be Your Lover"
+    },
+    {
+     "t": "20:59",
+     "artist": "Prince",
+     "title": "Soft And Wet"
+    },
+    {
+     "t": "24:04",
+     "artist": "Prince",
+     "title": "Why You Wanna Treat Me So Bad?"
+    },
+    {
+     "t": "27:55",
+     "artist": "Prince",
+     "title": "Uptown"
+    },
+    {
+     "t": "32:06",
+     "artist": "Prince",
+     "title": "When You Were Mine"
+    },
+    {
+     "t": "35:51",
+     "artist": "Prince",
+     "title": "Head"
+    },
+    {
+     "t": "40:39",
+     "artist": "Prince",
+     "title": "Gotta Stop (Messin' About)"
+    },
+    {
+     "t": "43:34",
+     "artist": "Prince",
+     "title": "Controversy"
+    },
+    {
+     "t": "47:11",
+     "artist": "Prince",
+     "title": "Let's Work"
+    },
+    {
+     "t": "50:16",
+     "artist": "Prince",
+     "title": "Delirious"
+    },
+    {
+     "t": "52:54",
+     "artist": "Prince",
+     "title": "I Would Die 4 U"
+    },
+    {
+     "t": "55:53",
+     "artist": "Prince",
+     "title": "Take Me With U"
+    },
+    {
+     "t": "59:36",
+     "artist": "Prince",
+     "title": "Paisley Park"
+    },
+    {
+     "t": "1:04:24",
+     "artist": "Prince",
+     "title": "Pop Life"
+    },
+    {
+     "t": "1:08:05",
+     "artist": "Prince",
+     "title": "Purple Rain"
+    },
+    {
+     "t": "1:16:50",
+     "artist": "Prince",
+     "title": "Kiss"
+    },
+    {
+     "t": "1:20:36",
+     "artist": "Prince",
+     "title": "Sign 'O' The Times"
+    },
+    {
+     "t": "1:24:19",
+     "artist": "Prince",
+     "title": "Alphabet St."
+    },
+    {
+     "t": "1:26:44",
+     "artist": "Prince",
+     "title": "Batdance"
+    },
+    {
+     "t": "1:30:52",
+     "artist": "Prince",
+     "title": "Thieves In The Temple"
+    },
+    {
+     "t": "1:34:13",
+     "artist": "Prince",
+     "title": "Cream"
+    },
+    {
+     "t": "1:38:26",
+     "artist": "Prince",
+     "title": "Mountains"
+    },
+    {
+     "t": "1:42:24",
+     "artist": "Prince",
+     "title": "Girls & Boys"
+    },
+    {
+     "t": "1:45:45",
+     "artist": "Prince",
+     "title": "If I Was Your Girlfriend"
+    },
+    {
+     "t": "1:49:38",
+     "artist": "Prince",
+     "title": "U Got The Look"
+    },
+    {
+     "t": "1:53:25",
+     "artist": "Prince",
+     "title": "I Could Never Take The Place Of Your Man"
+    },
+    {
+     "t": "1:57:07",
+     "artist": "Prince",
+     "title": "Glam Slam"
+    },
+    {
+     "t": "2:00:38",
+     "artist": "Prince",
+     "title": "Moonbeam Levels"
+    },
+    {
+     "t": "2:04:44",
+     "artist": "Prince",
+     "title": "Diamonds And Pearls"
+    },
+    {
+     "t": "2:09:04",
+     "artist": "Prince",
+     "title": "Gett Off"
+    },
+    {
+     "t": "2:13:04",
+     "artist": "Prince",
+     "title": "Sexy MF"
+    },
+    {
+     "t": "2:18:30",
+     "artist": "Prince",
+     "title": "My Name Is Prince"
+    },
+    {
+     "t": "2:22:35",
+     "artist": "Prince",
+     "title": "7"
+    },
+    {
+     "t": "2:26:58",
+     "artist": "Prince",
+     "title": "Peach"
+    },
+    {
+     "t": "2:30:46",
+     "artist": "Prince",
+     "title": "Nothing Compares 2 U"
+    }
+   ]
+  },
+  {
+   "id": "bollywood-50-nonstop",
+   "kind": "mix",
+   "url": "https://www.youtube.com/watch?v=FCsKP0JSYUs",
+   "note": "Bollywood party jukebox, 50 songs in 3.6 hours; titles only (one names its artist)",
+   "heldout": true,
+   "tracks": [
+    {
+     "t": "0:00",
+     "artist": "",
+     "title": "Introduction",
+     "id": true
+    },
+    {
+     "t": "0:05",
+     "artist": "",
+     "title": "Aaj Ki Raat"
+    },
+    {
+     "t": "3:53",
+     "artist": "",
+     "title": "Aayi Nai"
+    },
+    {
+     "t": "6:51",
+     "artist": "",
+     "title": "Tauba Tauba"
+    },
+    {
+     "t": "10:18",
+     "artist": "",
+     "title": "Paani Paani"
+    },
+    {
+     "t": "13:12",
+     "artist": "",
+     "title": "What Jhumka"
+    },
+    {
+     "t": "16:46",
+     "artist": "",
+     "title": "Mere Mehboob Mere Sanam"
+    },
+    {
+     "t": "19:48",
+     "artist": "",
+     "title": "Rang"
+    },
+    {
+     "t": "23:29",
+     "artist": "",
+     "title": "Ek Pal Ka Jeena"
+    },
+    {
+     "t": "30:06",
+     "artist": "Badshah",
+     "title": "Morni"
+    },
+    {
+     "t": "32:58",
+     "artist": "",
+     "title": "Say Na Say Na"
+    },
+    {
+     "t": "36:15",
+     "artist": "",
+     "title": "Whistle Baja"
+    },
+    {
+     "t": "39:29",
+     "artist": "",
+     "title": "Hungamaa Ho Gaya"
+    },
+    {
+     "t": "44:00",
+     "artist": "",
+     "title": "Dholida"
+    },
+    {
+     "t": "46:59",
+     "artist": "",
+     "title": "Uljhi Hai Yeh Kis Jaal Mein Tu (Humko Aajkal Hai Intezaar)"
+    },
+    {
+     "t": "55:06",
+     "artist": "",
+     "title": "Mehndi Laga Ke Rakhna"
+    },
+    {
+     "t": "59:52",
+     "artist": "",
+     "title": "Right Here Right Now"
+    },
+    {
+     "t": "1:02:55",
+     "artist": "",
+     "title": "Sakhiyan 2.0"
+    },
+    {
+     "t": "1:05:52",
+     "artist": "",
+     "title": "Baras Ja"
+    },
+    {
+     "t": "1:12:19",
+     "artist": "",
+     "title": "Taade"
+    },
+    {
+     "t": "1:15:17",
+     "artist": "",
+     "title": "Speaker Phat Jaaye"
+    },
+    {
+     "t": "1:18:15",
+     "artist": "",
+     "title": "Heart Throb"
+    },
+    {
+     "t": "1:21:36",
+     "artist": "",
+     "title": "It's Magic"
+    },
+    {
+     "t": "1:27:25",
+     "artist": "",
+     "title": "Saat Samundar Paar (Happy)"
+    },
+    {
+     "t": "1:34:02",
+     "artist": "",
+     "title": "Jooma Chumma De De"
+    },
+    {
+     "t": "1:42:23",
+     "artist": "",
+     "title": "Mujhe Rang De"
+    },
+    {
+     "t": "1:49:32",
+     "artist": "",
+     "title": "Gud Naal Ishq Mitha"
+    },
+    {
+     "t": "1:53:11",
+     "artist": "",
+     "title": "Mungda"
+    },
+    {
+     "t": "1:56:27",
+     "artist": "",
+     "title": "Kaho Naa Pyar Hai (Happy)"
+    },
+    {
+     "t": "2:03:30",
+     "artist": "",
+     "title": "I Am A Disco Dancer 2.0"
+    },
+    {
+     "t": "2:06:37",
+     "artist": "",
+     "title": "Oh Mama Mama"
+    },
+    {
+     "t": "2:11:12",
+     "artist": "",
+     "title": "Ruk Ja O Dil Deewane"
+    },
+    {
+     "t": "2:16:22",
+     "artist": "",
+     "title": "Jab Chaye Mera Jaadu"
+    },
+    {
+     "t": "2:20:51",
+     "artist": "",
+     "title": "Jaragandi"
+    },
+    {
+     "t": "2:25:11",
+     "artist": "",
+     "title": "Mere Khwabon Mein"
+    },
+    {
+     "t": "2:29:27",
+     "artist": "",
+     "title": "Dhindhora Baje Re"
+    },
+    {
+     "t": "2:33:41",
+     "artist": "",
+     "title": "Total Dhamaal Theme Song"
+    },
+    {
+     "t": "2:36:50",
+     "artist": "",
+     "title": "Naino Mein Sapna"
+    },
+    {
+     "t": "2:41:11",
+     "artist": "",
+     "title": "Ghagra"
+    },
+    {
+     "t": "2:47:02",
+     "artist": "",
+     "title": "Paisa Yeh Paisa"
+    },
+    {
+     "t": "2:50:26",
+     "artist": "",
+     "title": "Janaabe Ali"
+    },
+    {
+     "t": "2:56:11",
+     "artist": "",
+     "title": "Banda Bindas"
+    },
+    {
+     "t": "2:59:48",
+     "artist": "",
+     "title": "Rafta Rafta Medley"
+    },
+    {
+     "t": "3:04:46",
+     "artist": "",
+     "title": "Roop Suhana Lagta Hai"
+    },
+    {
+     "t": "3:09:31",
+     "artist": "",
+     "title": "Janu Janu Janu"
+    },
+    {
+     "t": "3:14:39",
+     "artist": "",
+     "title": "Raula Raula"
+    },
+    {
+     "t": "3:17:33",
+     "artist": "",
+     "title": "O Baby Don't Break My Heart"
+    },
+    {
+     "t": "3:23:32",
+     "artist": "",
+     "title": "Bure Bure & Boro Boro"
+    },
+    {
+     "t": "3:26:39",
+     "artist": "",
+     "title": "Koi Sehri Babu"
+    },
+    {
+     "t": "3:29:34",
+     "artist": "",
+     "title": "Do Ghoont"
+    },
+    {
+     "t": "3:32:44",
+     "artist": "",
+     "title": "Kamsin Kali"
+    }
+   ]
+  },
+  {
+   "id": "guetta-tomorrowland-2024",
+   "kind": "mix",
+   "url": "https://www.youtube.com/watch?v=g7O-7rF0Hqk",
+   "note": "festival set with mashups, 32 entries; mashups list every named part as an alias",
+   "heldout": true,
+   "tracks": [
+    {
+     "t": "0:00",
+     "artist": "",
+     "title": "Intro",
+     "id": true
+    },
+    {
+     "t": "1:04",
+     "artist": "David Guetta & Akon",
+     "title": "Sexy Bitch",
+     "aka": [
+      {
+       "artist": "Foremost Poets",
+       "title": "Moonraker"
+      },
+      {
+       "artist": "Massano",
+       "title": "Cybernova"
+      }
+     ]
+    },
+    {
+     "t": "2:57",
+     "artist": "David Guetta & Kid Cudi",
+     "title": "Memories",
+     "aka": [
+      {
+       "artist": "Benny Benassi",
+       "title": "Satisfaction"
+      }
+     ]
+    },
+    {
+     "t": "6:40",
+     "artist": "David Guetta & Afrojack",
+     "title": "Raving"
+    },
+    {
+     "t": "8:10",
+     "artist": "David Guetta & Showtek ft. Vassy",
+     "title": "BAD"
+    },
+    {
+     "t": "9:51",
+     "artist": "David Guetta x Djs From Mars x Audio Bullys",
+     "title": "We Don't Care"
+    },
+    {
+     "t": "11:14",
+     "artist": "Mason vs. Princess Superstar",
+     "title": "Perfect (Exceeder)",
+     "aka": [
+      {
+       "artist": "Creeds",
+       "title": "Push Up"
+      }
+     ]
+    },
+    {
+     "t": "12:49",
+     "artist": "David Guetta, Nicki Minaj, Bebe Rexha, Afrojack",
+     "title": "Hey Mama",
+     "aka": [
+      {
+       "artist": "Chase & Status, Hedex",
+       "title": "Liquor & Cigarettes"
+      }
+     ]
+    },
+    {
+     "t": "14:00",
+     "artist": "David Guetta & Sia",
+     "title": "Titanium",
+     "aka": [
+      {
+       "artist": "Sebastian Ingrosso & Alesso",
+       "title": "Calling (Lose My Mind)"
+      }
+     ]
+    },
+    {
+     "t": "16:04",
+     "artist": "Avicii ft. Aloe Blacc",
+     "title": "Wake Me Up (David Guetta & DJs From Mars Bootleg)"
+    },
+    {
+     "t": "17:49",
+     "artist": "Hypaton & David Guetta ft. La Bouche",
+     "title": "Be My Lover (2023 Mix)"
+    },
+    {
+     "t": "19:14",
+     "artist": "David Guetta ft. Chris Willis",
+     "title": "Love Don't Let Me Go (Kaaze Remix)"
+    },
+    {
+     "t": "22:21",
+     "artist": "David Guetta ft. Skylar Grey",
+     "title": "Shot Me Down"
+    },
+    {
+     "t": "24:27",
+     "artist": "David Guetta & MORTEN & PROPHECY",
+     "title": "Kill The Vibe"
+    },
+    {
+     "t": "26:24",
+     "artist": "Showtek, We Are Loud, Sonny Wilson",
+     "title": "Booyah",
+     "aka": [
+      {
+       "artist": "MRBLACK & Giuseppe Ottaviani",
+       "title": "Party People"
+      }
+     ]
+    },
+    {
+     "t": "27:48",
+     "artist": "David Guetta ft. Bebe Rexha",
+     "title": "I'm Good (Blue)"
+    },
+    {
+     "t": "30:15",
+     "artist": "David Guetta & OneRepublic",
+     "title": "I Don't Wanna Wait"
+    },
+    {
+     "t": "31:50",
+     "artist": "David Guetta & MORTEN",
+     "title": "Put Your Hands Up"
+    },
+    {
+     "t": "33:45",
+     "artist": "David Guetta ft. Ne-Yo & Akon",
+     "title": "Play Hard (David Guetta & MORTEN Future Rave Remix)"
+    },
+    {
+     "t": "35:17",
+     "artist": "David Guetta & Chris Willis",
+     "title": "Love Is Gone",
+     "aka": [
+      {
+       "artist": "Volaris",
+       "title": "Don't You Know"
+      },
+      {
+       "artist": "Adele",
+       "title": "Set Fire To The Rain"
+      }
+     ]
+    },
+    {
+     "t": "38:42",
+     "artist": "Flo Rida ft. David Guetta",
+     "title": "Club Can't Handle Me (David Guetta & DJs From Mars Bootleg)"
+    },
+    {
+     "t": "40:41",
+     "artist": "Hypaton & David Guetta",
+     "title": "Blablabla"
+    },
+    {
+     "t": "43:17",
+     "artist": "David Guetta, Anne-Marie, Coi Leray",
+     "title": "Baby Don't Hurt Me",
+     "aka": [
+      {
+       "artist": "Argy & Omnya",
+       "title": "Aria"
+      }
+     ]
+    },
+    {
+     "t": "44:55",
+     "artist": "David Guetta & Kelly Rowland",
+     "title": "When Love Takes Over",
+     "aka": [
+      {
+       "artist": "Alesso",
+       "title": "Years"
+      }
+     ]
+    },
+    {
+     "t": "47:00",
+     "artist": "Coldplay",
+     "title": "A Sky Full Of Stars (Acappella over an ID)",
+     "id": true
+    },
+    {
+     "t": "49:24",
+     "artist": "David Guetta & Alesso ft. Madison Love",
+     "title": "Never Going Home Tonight"
+    },
+    {
+     "t": "51:25",
+     "artist": "Avicii",
+     "title": "Levels",
+     "aka": [
+      {
+       "artist": "David Guetta",
+       "title": "Where Them Girls At"
+      }
+     ]
+    },
+    {
+     "t": "54:40",
+     "artist": "Shaboozey",
+     "title": "A Bar Song (Tipsy) (David Guetta Remix)"
+    },
+    {
+     "t": "56:32",
+     "artist": "Shouse",
+     "title": "Love Tonight (David Guetta Remix)"
+    },
+    {
+     "t": "58:18",
+     "artist": "Sgt Slick",
+     "title": "Gimme! Gimme! Gimme! (Sgt Slick Melbourne Recut)",
+     "aka": [
+      {
+       "artist": "ABBA",
+       "title": "Gimme! Gimme! Gimme! (A Man After Midnight)"
+      }
+     ]
+    },
+    {
+     "t": "1:00:01",
+     "artist": "David Guetta ft. Usher",
+     "title": "Without you"
+    },
+    {
+     "t": "1:04:15",
+     "artist": "Europe",
+     "title": "The Final Countdown (Hypaton & David Guetta Remix)"
+    }
+   ]
+  },
+  {
+   "id": "sixties-oldies-medley",
+   "kind": "mix",
+   "url": "https://www.youtube.com/watch?v=nHoxirhrKlM",
+   "note": "medley of 39 60s songs, one to two minutes each",
+   "heldout": true,
+   "tracks": [
+    {
+     "t": "0:00",
+     "artist": "Engelbert Humperdinck",
+     "title": "The Last Waltz"
+    },
+    {
+     "t": "1:54",
+     "artist": "Doris Day",
+     "title": "Whatever Will Be, Will Be (Que Sera, Sera)"
+    },
+    {
+     "t": "3:13",
+     "artist": "Lulu",
+     "title": "To Sir With Love"
+    },
+    {
+     "t": "4:30",
+     "artist": "Scott McKenzie",
+     "title": "San Francisco (Be Sure To Wear Some Flowers In Your Hair)"
+    },
+    {
+     "t": "6:53",
+     "artist": "Paul Anka",
+     "title": "My Home Town"
+    },
+    {
+     "t": "8:21",
+     "artist": "Cliff Richard",
+     "title": "Evergreen Tree"
+    },
+    {
+     "t": "10:00",
+     "artist": "Skeeter Davis",
+     "title": "The End Of The World"
+    },
+    {
+     "t": "11:55",
+     "artist": "Tom Jones",
+     "title": "Green Green Grass Of Home"
+    },
+    {
+     "t": "13:09",
+     "artist": "The Animals",
+     "title": "The House Of The Rising Sun"
+    },
+    {
+     "t": "15:37",
+     "artist": "The Lennon Sisters",
+     "title": "Sad Movies"
+    },
+    {
+     "t": "17:18",
+     "artist": "Mary Hopkin",
+     "title": "Goodbye"
+    },
+    {
+     "t": "18:33",
+     "artist": "Neil Sedaka",
+     "title": "You Mean Everything To Me"
+    },
+    {
+     "t": "19:33",
+     "artist": "Paul Anka",
+     "title": "Diana"
+    },
+    {
+     "t": "20:50",
+     "artist": "Johnny Tillotson",
+     "title": "Judy Judy Judy"
+    },
+    {
+     "t": "22:28",
+     "artist": "Neil Sedaka",
+     "title": "One Way Ticket To The Blues"
+    },
+    {
+     "t": "23:37",
+     "artist": "Connie Francis",
+     "title": "Frankie"
+    },
+    {
+     "t": "24:47",
+     "artist": "Dana",
+     "title": "All Kinds Of Everything"
+    },
+    {
+     "t": "26:41",
+     "artist": "Petula Clark",
+     "title": "Kiss Me Goodbye"
+    },
+    {
+     "t": "28:32",
+     "artist": "Bobby Goldsboro",
+     "title": "Honey"
+    },
+    {
+     "t": "30:25",
+     "artist": "The Association",
+     "title": "Never My Love"
+    },
+    {
+     "t": "31:57",
+     "artist": "Classics IV",
+     "title": "Traces"
+    },
+    {
+     "t": "33:25",
+     "artist": "The Platters",
+     "title": "The Great Pretender"
+    },
+    {
+     "t": "34:39",
+     "artist": "Marmalade",
+     "title": "Reflections of My Life"
+    },
+    {
+     "t": "36:19",
+     "artist": "Del Shannon",
+     "title": "Runaway"
+    },
+    {
+     "t": "37:29",
+     "artist": "Neil Sedaka",
+     "title": "Oh! Carol"
+    },
+    {
+     "t": "38:41",
+     "artist": "Mark Dinning",
+     "title": "The World Is Gettin' Smaller"
+    },
+    {
+     "t": "40:21",
+     "artist": "Patti Page",
+     "title": "Changing Partners"
+    },
+    {
+     "t": "41:49",
+     "artist": "The Righteous Brothers",
+     "title": "Unchained Melody"
+    },
+    {
+     "t": "43:46",
+     "artist": "Paul & Paula",
+     "title": "Hey Paula"
+    },
+    {
+     "t": "44:51",
+     "artist": "Mary Hopkin",
+     "title": "Those Were The Days"
+    },
+    {
+     "t": "47:07",
+     "artist": "Patti Page",
+     "title": "Tennessee Waltz"
+    },
+    {
+     "t": "48:21",
+     "artist": "Paul Anka",
+     "title": "Put Your Head on My Shoulder"
+    },
+    {
+     "t": "49:20",
+     "artist": "The Flying Machine",
+     "title": "Smile A Little Smile For Me"
+    },
+    {
+     "t": "50:45",
+     "artist": "Johnny Nash",
+     "title": "The Voice Of Love"
+    },
+    {
+     "t": "52:01",
+     "artist": "Brian Hyland",
+     "title": "Itsy Bitsy Teenie Weenie Yellow Polka Dot Bikini"
+    },
+    {
+     "t": "54:06",
+     "artist": "The Turtles",
+     "title": "Happy Together"
+    },
+    {
+     "t": "55:17",
+     "artist": "The Platters",
+     "title": "Only You"
+    },
+    {
+     "t": "56:57",
+     "artist": "The Righteous Brothers",
+     "title": "You've Lost That Loving Feeling"
+    },
+    {
+     "t": "58:48",
+     "artist": "The Brothers Four",
+     "title": "Greenfields"
+    }
+   ]
+  },
+  {
+   "id": "falling-in-love-playlist",
+   "kind": "mix",
+   "url": "https://www.youtube.com/watch?v=-UKUCQ7PtkM",
+   "note": "modern pop/indie playlist, 19 songs; titles only",
+   "heldout": true,
+   "tracks": [
+    {
+     "t": "0:00",
+     "artist": "",
+     "title": "Until I Found You"
+    },
+    {
+     "t": "2:53",
+     "artist": "",
+     "title": "The Night We Met"
+    },
+    {
+     "t": "6:04",
+     "artist": "",
+     "title": "Things We Didn't Say"
+    },
+    {
+     "t": "9:03",
+     "artist": "",
+     "title": "blue"
+    },
+    {
+     "t": "12:35",
+     "artist": "",
+     "title": "Golden Hour"
+    },
+    {
+     "t": "16:04",
+     "artist": "",
+     "title": "Just Bones"
+    },
+    {
+     "t": "18:13",
+     "artist": "",
+     "title": "Say Yes To Heaven"
+    },
+    {
+     "t": "21:38",
+     "artist": "",
+     "title": "My Love Mine All Mine"
+    },
+    {
+     "t": "23:50",
+     "artist": "",
+     "title": "Dirty Tears"
+    },
+    {
+     "t": "28:47",
+     "artist": "",
+     "title": "Those Eyes"
+    },
+    {
+     "t": "32:26",
+     "artist": "",
+     "title": "Honey, Theres the Door"
+    },
+    {
+     "t": "34:51",
+     "artist": "",
+     "title": "Reasons To Stay"
+    },
+    {
+     "t": "38:07",
+     "artist": "",
+     "title": "So Come On"
+    },
+    {
+     "t": "41:33",
+     "artist": "",
+     "title": "Meme"
+    },
+    {
+     "t": "45:36",
+     "artist": "",
+     "title": "Small Talk"
+    },
+    {
+     "t": "48:52",
+     "artist": "",
+     "title": "Part of Me"
+    },
+    {
+     "t": "52:32",
+     "artist": "",
+     "title": "Home"
+    },
+    {
+     "t": "55:30",
+     "artist": "",
+     "title": "BLUESKIES"
+    },
+    {
+     "t": "59:23",
+     "artist": "",
+     "title": "Stay"
+    }
+   ]
+  },
+  {
+   "id": "defected-radio-monki",
+   "kind": "mix",
+   "url": "https://www.youtube.com/watch?v=5Ofy1QJRTGs",
+   "note": "house radio show, 26 tracks (record labels removed from the titles)",
+   "heldout": true,
+   "tracks": [
+    {
+     "t": "0:00",
+     "artist": "RUZE & Chesster",
+     "title": "Another Night"
+    },
+    {
+     "t": "6:12",
+     "artist": "KOKO.IT",
+     "title": "You Made My Spring"
+    },
+    {
+     "t": "10:52",
+     "artist": "Toman & Makez",
+     "title": "Reverse Things"
+    },
+    {
+     "t": "15:48",
+     "artist": "Mason Collective & VLAD VS Route 94",
+     "title": "Tell You Why"
+    },
+    {
+     "t": "21:03",
+     "artist": "Rae Sada",
+     "title": "Make It Hot!"
+    },
+    {
+     "t": "25:00",
+     "artist": "Franco Schmidt",
+     "title": "Ecléctico"
+    },
+    {
+     "t": "29:14",
+     "artist": "Rooléh, Sam Curran & Harry Unsworth",
+     "title": "Faith In Motion"
+    },
+    {
+     "t": "34:17",
+     "artist": "Bongoloverz",
+     "title": "The Power Of Music (N.W.N Remix)"
+    },
+    {
+     "t": "38:51",
+     "artist": "James Curd & Karizma",
+     "title": "I Know You"
+    },
+    {
+     "t": "43:28",
+     "artist": "Cavi & Tseba",
+     "title": "It’s Love"
+    },
+    {
+     "t": "47:52",
+     "artist": "Joseph Capriati & GENNARO",
+     "title": "Control"
+    },
+    {
+     "t": "53:23",
+     "artist": "Gershon Jackson",
+     "title": "Take It Easy (Sonny Fodera & Mat.Joe Remix)"
+    },
+    {
+     "t": "58:11",
+     "artist": "Huxley",
+     "title": "Monie (Radioslave No Piano Edit)"
+    },
+    {
+     "t": "1:03:18",
+     "artist": "BLOND:ISH",
+     "title": "Why Why"
+    },
+    {
+     "t": "1:07:53",
+     "artist": "Adam Ten & Yamagucci",
+     "title": "Keep Workin’"
+    },
+    {
+     "t": "1:12:34",
+     "artist": "Camelphat & Josh Gigante feat. Kuuda",
+     "title": "So Good (Francis Mercier Remix)"
+    },
+    {
+     "t": "1:16:22",
+     "artist": "LostBoyJay feat. Joe Cardwell",
+     "title": "Love Somebody Else"
+    },
+    {
+     "t": "1:20:47",
+     "artist": "Fletch",
+     "title": "People 2 Dance"
+    },
+    {
+     "t": "1:24:02",
+     "artist": "Easttown",
+     "title": "Back To The Flow"
+    },
+    {
+     "t": "1:28:17",
+     "artist": "Route 94",
+     "title": "Forget The Girl (GUDFELLA & Jackie Hollander Remix)"
+    },
+    {
+     "t": "1:33:17",
+     "artist": "CVMPANILE",
+     "title": "Body Move"
+    },
+    {
+     "t": "1:37:03",
+     "artist": "Harry Romero, Surya Sen & Indo Warehouse",
+     "title": "International Party"
+    },
+    {
+     "t": "1:41:48",
+     "artist": "Melé & Bontan & K.O.G",
+     "title": "Adesa"
+    },
+    {
+     "t": "1:46:24",
+     "artist": "Gledd",
+     "title": "Can You Hear My Noise"
+    },
+    {
+     "t": "1:51:17",
+     "artist": "Rocco Rodamaal & Oliver Knight",
+     "title": "Body & Soul"
+    },
+    {
+     "t": "1:56:34",
+     "artist": "Alex Nut",
+     "title": "Right Here, Right Now (Alex Nuts Philly Blunt Mix)"
+    }
+   ]
+  },
+  {
+   "id": "chris-luno-ibiza",
+   "kind": "mix",
+   "url": "https://www.youtube.com/watch?v=Vm0lZAelVAk",
+   "note": "deep house DJ set, 20 tracks incl. edits",
+   "heldout": true,
+   "tracks": [
+    {
+     "t": "0:00",
+     "artist": "Trashlagoon",
+     "title": "Metaphobia"
+    },
+    {
+     "t": "4:42",
+     "artist": "Prismode, Solvane feat. Eleonora",
+     "title": "Bala (Monkey Safari Remix)"
+    },
+    {
+     "t": "10:03",
+     "artist": "Eran Hersh",
+     "title": "Ale Ale (KIKS & Chris Luno Summertime Sadness Edit)",
+     "aka": [
+      {
+       "artist": "Lana Del Rey",
+       "title": "Summertime Sadness"
+      }
+     ]
+    },
+    {
+     "t": "14:07",
+     "artist": "Tiga, Kölsch",
+     "title": "Almost Everything"
+    },
+    {
+     "t": "18:32",
+     "artist": "Crimsen",
+     "title": "I Still Think Of You (Return of the Jaded Remix)"
+    },
+    {
+     "t": "22:35",
+     "artist": "Jules & Moss",
+     "title": "Nans Et Moots (Oliver Schories Remix)"
+    },
+    {
+     "t": "27:41",
+     "artist": "Chris Luno",
+     "title": "Sterny"
+    },
+    {
+     "t": "32:30",
+     "artist": "Randweg",
+     "title": "Comico Pera (Der Dritte Raum Remix)"
+    },
+    {
+     "t": "35:52",
+     "artist": "Collective Machine",
+     "title": "Dancing In The Air"
+    },
+    {
+     "t": "40:46",
+     "artist": "John Mayze & Miguel Faria",
+     "title": "Eivissa (Dario D'Attis Remix)"
+    },
+    {
+     "t": "44:00",
+     "artist": "Hollis P. Monroe",
+     "title": "I'm Lonely (Marco Santoro MSCUT Edit)"
+    },
+    {
+     "t": "48:15",
+     "artist": "Todd Edwards",
+     "title": "You're Sorry (Earsling Extended Dub)"
+    },
+    {
+     "t": "51:48",
+     "artist": "Franky Rizardo, Ros T, Eunice Collins",
+     "title": "Out The Fire (At The Hotel)"
+    },
+    {
+     "t": "55:53",
+     "artist": "Dosem",
+     "title": "Why Give Up Before We Try"
+    },
+    {
+     "t": "1:00:04",
+     "artist": "Simon Doty",
+     "title": "Tattoo"
+    },
+    {
+     "t": "1:03:53",
+     "artist": "Augusto Yepes, Sounds Of Rituals",
+     "title": "My Way"
+    },
+    {
+     "t": "1:08:42",
+     "artist": "Javi Bora, Le Vinyl",
+     "title": "Momma's Tale (Dub Mix)"
+    },
+    {
+     "t": "1:13:24",
+     "artist": "Flume, Emma Louise",
+     "title": "Hollow (Logic1000 Remix)"
+    },
+    {
+     "t": "1:16:05",
+     "artist": "DJ Tennis",
+     "title": "Atlanta"
+    },
+    {
+     "t": "1:24:44",
+     "artist": "Chris Luno, CEAUS feat. Keilimei",
+     "title": "Horizon"
+    }
+   ]
+  },
+  {
+   "id": "strobe-club-edit",
+   "kind": "single",
+   "url": "https://www.youtube.com/watch?v=fi6-6hPM7XA",
+   "note": "progressive house club edit, long build-up",
+   "heldout": true,
+   "expect": {
+    "artist": "deadmau5",
+    "title": "Strobe (Club Edit)"
+   }
+  },
+  {
+   "id": "opus-live-tomorrowland-2017",
+   "kind": "single",
+   "url": "https://www.youtube.com/watch?v=h-nQ63LCV7I",
+   "note": "a DJ playing one record live, crowd noise",
+   "heldout": true,
+   "expect": {
+    "artist": "Eric Prydz",
+    "title": "Opus"
+   }
+  },
+  {
+   "id": "echoes-official-audio",
+   "kind": "single",
+   "url": "https://www.youtube.com/watch?v=OcDiOUQBFd4",
+   "note": "23-minute song with a long quiet middle section",
+   "heldout": true,
+   "expect": {
+    "artist": "Pink Floyd",
+    "title": "Echoes"
+   }
+  },
+  {
+   "id": "rime-of-the-ancient-mariner",
+   "kind": "single",
+   "url": "https://www.youtube.com/watch?v=OSDZj_jh5cE",
+   "note": "13.7-minute song with a spoken, near-silent middle",
+   "heldout": true,
+   "expect": {
+    "artist": "Iron Maiden",
+    "title": "Rime of the Ancient Mariner"
+   }
+  },
+  {
+   "id": "free-bird-album",
+   "kind": "single",
+   "url": "https://www.youtube.com/watch?v=0LwcvjNJTuM",
+   "note": "9-minute song whose second half doubles the tempo",
+   "heldout": true,
+   "expect": {
+    "artist": "Lynyrd Skynyrd",
+    "title": "Free Bird"
+   }
+  }
+ ]
+}

@@ -1,9 +1,9 @@
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:net';
-import puppeteer, { type Browser, type Page } from 'puppeteer-core';
+import type { Browser, Page } from 'puppeteer-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import webExt from 'web-ext';
-import { HEADLESS } from './support';
+import { connectToWelcomeTab, HEADLESS } from './support';
 import { join } from 'node:path';
 import { ARTIFACTS } from './support';
 import { E2E_OUTPUT, LONG_MIX_QUERY, LONG_SONG_MS, RUNTIME_E2E, echoed, eventsOf, rpc, sleep, startFixtureServer, trackEvents, useStubRecognizer, waitForSession, type FixtureServer } from './runtime-support';
@@ -71,10 +71,7 @@ describe.skipIf(!RUNTIME_E2E || !existsSync(FIREFOX) || !existsSync(E2E_OUTPUT.f
       },
       { shouldExitProgram: false },
     );
-    browser = await puppeteer.connect({ browserWSEndpoint: `ws://127.0.0.1:${port}/session`, protocol: 'webDriverBiDi' });
-    const target = await browser.waitForTarget((t) => /^moz-extension:\/\/[^/]+\/app\.html#\/welcome/.test(t.url()), { timeout: 60_000 });
-    tab = (await target.asPage())!;
-    await tab.waitForSelector('.welcome', { timeout: 30_000 });
+    ({ browser, tab } = await connectToWelcomeTab(port));
     await tab.evaluate(() => (globalThis as unknown as { browser: Api }).browser.storage.sync.set({ providerDecision: { provider: 'spotify', skipped: true } }));
     engine = await useStubRecognizer(tab, server.origin);
     await trackEvents(tab);
@@ -209,10 +206,12 @@ describe.skipIf(!RUNTIME_E2E || !existsSync(FIREFOX) || !existsSync(E2E_OUTPUT.f
     }, FRAME);
     const log = await rpc<string[]>(tab, 'mf-host', 'log').catch((e: Error) => [e.message]);
     expect(sources.some((s) => s.via === 'mic' && s.frames > 0), `${JSON.stringify(sources)} ${why} log: ${log.join(' | ')}`).toBe(true);
-    // Firefox's fake microphone plays no test song (sometimes nothing at all): the mock then
-    // ends with its scripted match or CaptureSilent. Either way the session ends and lands.
+    // Firefox's fake microphone plays no test song (sometimes nothing at all): the mock
+    // ends with its scripted match or CaptureSilent, the real engine with no match (a
+    // tone sounds like whistling). The user stops it here, so it ends and lands either way.
     const [newest] = await rpc<{ id: string; kind: string }[]>(tab, 'mf-engine', 'library', [{ kinds: [], search: null, pinned_only: false, limit: 1, offset: 0 }]);
-    expect(newest?.kind).toBe('Listen');
+    expect(['Listen', 'Hum']).toContain(newest?.kind);
+    await rpc(tab, 'mf-engine', 'finishSession', [newest!.id]).catch(() => undefined);
     const ended = await waitForSession(tab, newest!.id, (s) => s !== 'Running', 45_000);
     expect(['Matched', 'NoMatch'], await eventsOf(tab, newest!.id)).toContain(ended.status);
   });

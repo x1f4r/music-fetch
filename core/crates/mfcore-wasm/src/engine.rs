@@ -2,7 +2,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use mfcore::engine::EngineOptions;
@@ -32,10 +32,26 @@ import type {
   StorageUsage, Track, WebEngineConfig,
 } from '../types.gen';
 
+/** One header rule of the engine's requests (`util::http::HeaderRule`). */
+export interface HeaderRule {
+  id: 'shazam' | 'crawler' | 'youtube' | 'innertube' | 'ytmusic' | 'neutral';
+  /** URL prefixes the rule covers (anchored at the start). */
+  prefixes: string[];
+  /** Headers to set, lower case. */
+  set: Record<string, string>;
+  /** Headers to remove, lower case. */
+  remove: string[];
+}
+
 /** What the engine calls back into. */
 export interface JsHost {
   /** Every event of every session, in order per session. */
   onEvent(sessionId: string, event: SessionEvent): void;
+  /**
+   * Optional: install header rule `rule` with variant `variant` (the Shazam agent for the
+   * next request, see `headerRules`) and resolve once it is in place.
+   */
+  prepare?(rule: HeaderRule['id'], variant: number): Promise<void> | void;
 }
 "#;
 
@@ -82,6 +98,9 @@ impl WasmEngine {
             .ok()
             .and_then(|f| f.dyn_into().ok())
             .ok_or_else(|| error(&MfError::invalid("the host needs an onEvent function")))?;
+        // Optional: per-request header rule variants (the Shazam agent rotation).
+        let prepare: Option<js_sys::Function> =
+            js_sys::Reflect::get(&host, &"prepare".into()).ok().and_then(|f| f.dyn_into().ok());
         let (store, files, storage, interrupted): (
             Arc<Store>,
             Arc<dyn FileStore>,
@@ -106,8 +125,12 @@ impl WasmEngine {
             media_tools: None,
             melody_index_manifest_url: config.melody_index_manifest_url,
         };
+        if let Some(stub) = config.test_stub.as_deref() {
+            mfcore::util::endpoints::install(Some(js(mfcore::util::endpoints::TestEndpoints::stub(stub))?));
+        }
         // A local stub recognizer in tests answers at once: no need to pace.
-        let fast = config.test_pacing_ms.filter(|_| config.shazam_base_url.is_some()).map(Duration::from_millis);
+        let stubbed = config.shazam_base_url.is_some() || config.test_stub.is_some();
+        let fast = config.test_pacing_ms.filter(|_| stubbed).map(Duration::from_millis);
         let options = EngineOptions {
             shazam_base_url: config.shazam_base_url,
             offline_catalog: config.offline_catalog,
@@ -119,7 +142,7 @@ impl WasmEngine {
                 ..QueuePolicy::default()
             }),
             call_budget: fast.map(|spacing| CallBudget::new(1e6, spacing)),
-            ..EngineOptions::default()
+            header_host: prepare.map(|f| host::JsRuleHost::new(f) as Arc<dyn mfcore::util::http::HeaderRuleHost>),
         };
         let engine = js(mfcore::Engine::in_browser(engine_config, store, files, None, config.low_power, options))?;
         Ok(WasmEngine {
@@ -171,8 +194,10 @@ impl WasmEngine {
             if options.is_undefined() { ListenOptions::default() } else { from_js(options, "the options")? };
         let observer = self.observer();
         let session = js(self.engine()?.start_listening_with(source, mode, options, observer.clone()))?;
-        self.sessions.live.borrow_mut().insert(session.id(), session.clone());
-        Ok(LiveSessionHandle { session })
+        let id = session.id();
+        let handle = LiveSessionHandle { id: id.clone(), session: Arc::downgrade(&session) };
+        self.sessions.live.borrow_mut().insert(id, session);
+        Ok(handle)
     }
 
     /// Analyze a link; returns the session id.
@@ -224,8 +249,11 @@ impl WasmEngine {
         let page: PageMedia = from_js(page, "the page")?;
         let mode: AnalyzeMode = from_js(mode, "the mode")?;
         let (session, sink) = js(self.engine()?.analyze_captured(page, mode, self.observer()))?;
-        self.keep(session.clone());
-        Ok(CaptureSessionHandle { session, sink })
+        let handle =
+            CaptureSessionHandle { id: session.id(), session: Arc::downgrade(&session), sink: Arc::downgrade(&sink) };
+        self.sessions.captures.borrow_mut().insert(handle.id.clone(), sink);
+        self.keep(session);
+        Ok(handle)
     }
 
     /// Find songs from typed lyrics; returns the session id.
@@ -484,6 +512,14 @@ impl WasmEngine {
         }))
     }
 
+    /// The header policy of the engine's requests (`util::http::header_rules`): the
+    /// rules the extension installs as declarativeNetRequest session rules. The Shazam
+    /// rule carries agent `shazam_agent` (of eight, wrapping).
+    #[wasm_bindgen(js_name = headerRules, unchecked_return_type = "HeaderRule[]")]
+    pub fn header_rules(app_version: String, shazam_agent: u32) -> Result<JsValue, JsValue> {
+        to_js(&mfcore::util::http::header_rules(&app_version, shazam_agent as usize))
+    }
+
     /// Test tooling (stub recognizers): the Shazam signature the engine would
     /// send for 16 kHz mono audio (its middle 12 s at most).
     #[wasm_bindgen(js_name = shazamSignature)]
@@ -503,8 +539,7 @@ impl WasmEngine {
     pub fn close(&self) -> js_sys::Promise {
         let engine = self.engine.borrow_mut().take();
         let storage = self.storage.borrow_mut().take();
-        self.sessions.live.borrow_mut().clear();
-        self.sessions.analyses.borrow_mut().clear();
+        self.sessions.clear();
         future_to_promise(async move {
             drop(engine);
             // Canceled sessions unwind on the event loop before the pool can pause.
@@ -523,6 +558,13 @@ impl WasmEngine {
     }
 }
 
+impl WasmEngine {
+    /// `Engine.create` for Rust callers (the browser test suites).
+    pub async fn open_with(config: JsValue, host: JsValue) -> Result<WasmEngine, JsValue> {
+        Self::open(config, host).await
+    }
+}
+
 /// A safe last path segment for a work-file name.
 fn file_name(name: &str) -> String {
     let base = name.rsplit(['/', '\\']).next().unwrap_or("");
@@ -535,37 +577,50 @@ fn file_name(name: &str) -> String {
     if clean.is_empty() { "file".into() } else { clean }
 }
 
-/// A running live session.
+/// A running live session. Once it ended, its methods do nothing (and
+/// `isCapturing` is false, `isSettled` true).
 #[wasm_bindgen(js_name = LiveSession)]
 pub struct LiveSessionHandle {
-    session: Arc<LiveSession>,
+    id: String,
+    session: Weak<LiveSession>,
+}
+
+impl LiveSessionHandle {
+    fn running(&self) -> Option<Arc<LiveSession>> {
+        self.session.upgrade()
+    }
 }
 
 #[wasm_bindgen(js_class = LiveSession)]
 impl LiveSessionHandle {
     #[wasm_bindgen(getter)]
     pub fn id(&self) -> String {
-        self.session.id()
+        self.id.clone()
     }
 
     /// Mono or interleaved f32 PCM. Cheap: queued and analyzed as the Worker
     /// gets to it.
     #[wasm_bindgen(js_name = pushPcm)]
     pub fn push_pcm(&self, samples: &[f32], sample_rate: u32, channels: u32) {
+        let Some(session) = self.running() else { return };
         let mut bytes = Vec::with_capacity(samples.len() * 4);
         for s in samples {
             bytes.extend_from_slice(&s.to_le_bytes());
         }
-        self.session.push_pcm(&bytes, sample_rate, channels);
+        session.push_pcm(&bytes, sample_rate, channels);
     }
 
     /// The user stopped capture: analyze what was heard and finish.
     pub fn finish(&self) {
-        self.session.finish();
+        if let Some(session) = self.running() {
+            session.finish();
+        }
     }
 
     pub fn cancel(&self) {
-        self.session.cancel();
+        if let Some(session) = self.running() {
+            session.cancel();
+        }
     }
 
     /// What the user sang so far, from an on-device recognizer (sessions
@@ -576,75 +631,85 @@ impl LiveSessionHandle {
         #[wasm_bindgen(unchecked_param_type = "SpeechTranscript")] transcript: JsValue,
     ) -> Result<(), JsValue> {
         let transcript: mfcore::SpeechTranscript = from_js(transcript, "the transcript")?;
-        self.session.push_transcript(transcript);
+        if let Some(session) = self.running() {
+            session.push_transcript(transcript);
+        }
         Ok(())
     }
 
     /// False once the session stopped taking audio.
     #[wasm_bindgen(js_name = isCapturing)]
     pub fn is_capturing(&self) -> bool {
-        self.session.is_capturing()
+        self.running().is_some_and(|s| s.is_capturing())
     }
 
     /// Pushed audio not processed yet, in ms.
     #[wasm_bindgen(js_name = backlogMs)]
     pub fn backlog_ms(&self) -> f64 {
-        self.session.backlog_ms() as f64
+        self.running().map_or(0.0, |s| s.backlog_ms() as f64)
     }
 
     /// True when all pushed audio was processed and no recognizer call runs.
     #[wasm_bindgen(js_name = isSettled)]
     pub fn is_settled(&self) -> bool {
-        self.session.is_settled()
+        self.running().is_none_or(|s| s.is_settled())
     }
 }
 
-/// A running analysis of captured media.
+/// A running analysis of captured media. Once it ended, its methods do nothing.
 #[wasm_bindgen(js_name = CaptureSession)]
 pub struct CaptureSessionHandle {
-    session: Arc<AnalysisSession>,
-    sink: Arc<CaptureSink>,
+    id: String,
+    session: Weak<AnalysisSession>,
+    sink: Weak<CaptureSink>,
 }
 
 #[wasm_bindgen(js_class = CaptureSession)]
 impl CaptureSessionHandle {
     #[wasm_bindgen(getter)]
     pub fn id(&self) -> String {
-        self.session.id()
+        self.id.clone()
     }
 
     /// Mono f32 audio captured at `sampleRate` while the media played at
     /// `speed`, from media time `mediaMs`; `continuous` false after a seek, an
     /// ad or a stall.
     pub fn push(&self, media_ms: f64, samples: &[f32], sample_rate: u32, speed: f32, continuous: bool) {
-        self.sink.push(media_ms, samples, sample_rate, speed, continuous);
+        if let Some(sink) = self.sink.upgrade() {
+            sink.push(media_ms, samples, sample_rate, speed, continuous);
+        }
     }
 
     /// The media's length, once known.
     #[wasm_bindgen(js_name = setDuration)]
     pub fn set_duration(&self, duration_ms: f64) {
-        if duration_ms.is_finite() && duration_ms > 0.0 {
-            self.sink.set_duration(duration_ms as u64);
+        if let Some(sink) = self.sink.upgrade().filter(|_| duration_ms.is_finite() && duration_ms > 0.0) {
+            sink.set_duration(duration_ms as u64);
         }
     }
 
     /// The capture is complete: analyze it.
     pub fn finish(&self) {
-        self.sink.finish();
+        if let Some(sink) = self.sink.upgrade() {
+            sink.finish();
+        }
     }
 
     /// The capture failed; the session ends `Failed` with this code and message.
     pub fn fail(&self, code: String, message: String) {
+        let Some(sink) = self.sink.upgrade() else { return };
         let error = match code.as_str() {
             "Network" => MfError::Network { message },
             "InvalidInput" => MfError::InvalidInput { message },
             "Platform" => MfError::Platform { message },
             _ => MfError::MediaUnavailable { message },
         };
-        self.sink.fail(error);
+        sink.fail(error);
     }
 
     pub fn cancel(&self) {
-        self.session.cancel();
+        if let Some(session) = self.session.upgrade() {
+            session.cancel();
+        }
     }
 }

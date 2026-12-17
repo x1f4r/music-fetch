@@ -83,6 +83,8 @@ extension Copy {
         case .openMicrophoneSettings: openSystemSettings
         case .stop: stop
         case .dismiss: ok
+        case .allowSpeech: continueAction
+        case .skipSpeech: notNow
         }
     }
 
@@ -154,6 +156,22 @@ extension Copy {
     // MARK: Candidates
 
     static var humAgain: String { AppLocale.string("Hum again") }
+    /// Above the live answers while humming.
+    static var soundsLike: String { AppLocale.string("Sounds like") }
+    static var liveAnswerHint: String { AppLocale.string("Stops listening and shows the matches") }
+    /// The candidates screen when every answer is a long shot.
+    static var notSureHum: String { AppLocale.string("Not sure. Try humming the chorus.") }
+    static var notSureLyrics: String { AppLocale.string("Not sure. Try different words.") }
+
+    static func liveAnswerAccessibility(_ candidate: Candidate) -> String {
+        AppLocale.format("%1$@ by %2$@, %3$@", candidate.track.title, candidate.track.artist, tier(candidate.tier))
+    }
+
+    /// Announced once, when the final candidates replace the stage.
+    static func candidatesAnnouncement(_ candidates: [Candidate], kind: SessionKind) -> String {
+        guard CandidateConfidence(candidates) == .unsure, !candidates.isEmpty else { return possibleMatches(candidates) }
+        return kind == .lyrics ? notSureLyrics : notSureHum
+    }
     static var thisIsIt: String { AppLocale.string("This is it") }
     static var notHere: String { AppLocale.string("Not here?") }
     static var legendYou: String { AppLocale.string("You") }
@@ -375,6 +393,12 @@ extension Copy {
     static var acrFooter: String { AppLocale.string("Optional. Used for recordings.") }
     static var acrHummingFooter: String { AppLocale.string("Optional. A second opinion when you hum.") }
     static var melodyLibrary: String { AppLocale.string("Melody library") }
+    /// The index's learned encoder file.
+    static var melodyModel: String { AppLocale.string("Melody model") }
+    static var melodyModelNote: String { AppLocale.string("Helps recognize more hums.") }
+    static var downloadMelodyModel: String { AppLocale.string("Download the melody model") }
+    static var updateMelodyModel: String { AppLocale.string("Update the melody model") }
+    static var installed: String { AppLocale.string("Installed") }
     static var updated: String { AppLocale.string("Updated") }
     static var checkForUpdates: String { AppLocale.string("Check for Updates") }
     static var remove: String { AppLocale.string("Remove") }
@@ -383,7 +407,21 @@ extension Copy {
     static var melodyFooter: String { AppLocale.string("Needed to recognize humming, whistling and singing. Stays on this Mac.") }
     static var whileHumming: String { AppLocale.string("While humming") }
     static var alsoSearchLyrics: String { AppLocale.string("Also search lyrics you sing") }
-    static var autoStopAfterPause: String { AppLocale.string("Stop automatically after a pause") }
+    static var autoStopAfterPause: String { AppLocale.string("Stop automatically") }
+
+    /// Under "Also search lyrics you sing": where words are recognized, or why they can't be.
+    static func speechNote(_ status: SpeechAccess.Status?, language: String) -> String {
+        switch status {
+        case .denied:
+            return AppLocale.string("Speech recognition is off for Music Fetch in System Settings.")
+        case .unsupported:
+            let name = AppLocale.locale.localizedString(forIdentifier: language) ?? language
+            return AppLocale.format("This Mac can't recognize %@ speech on its own.", name)
+        default:
+            return AppLocale.string("Words are recognized on this Mac.")
+        }
+    }
+    static var autoStopFooter: String { AppLocale.string("After a pause, or as soon as the song is clear.") }
     static var onDisk: String { AppLocale.string("On disk") }
     static var cachedAudio: String { AppLocale.string("Cached audio") }
     static var clearCache: String { AppLocale.string("Clear Cache") }

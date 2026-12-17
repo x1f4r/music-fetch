@@ -40,7 +40,7 @@
     <string name="action_continue">继续</string>
     <string name="action_open_settings">打开设置</string>
     <string name="action_stop">停止</string>
-    <string name="action_ask_google">问问 Google</string>
+    <string name="action_try_google">试试 Google</string>
     <string name="source_microphone">麦克风</string>
     <string name="source_phone">手机</string>
     <string name="source_hum">哼唱</string>
@@ -348,4 +348,15 @@
     <string name="settings_microphone_down">下移 %1$s</string>
     <string name="settings_microphone_forget">移除 %1$s</string>
     <string name="settings_microphone_footer">Music Fetch 会优先使用第一个已连接的麦克风。蓝牙耳机麦克风仅支持通话音质，因此不会被使用。手机音频会在输出到扬声器或耳机之前捕获，适用于任何输出设备。</string>
+    <string name="state_not_sure_yet">还不确定，请继续</string>
+    <string name="melody_status_encoder_available">可提升匹配效果 · %1$s</string>
+
+    <!-- While humming: the progressive search's answer so far -->
+    <string name="hum_sounds_like">听起来像</string>
+    <string name="hum_preview_description">听起来像 %2$s 的《%1$s》，%3$s</string>
+    <string name="hum_preview_stop">停止聆听</string>
+    <string name="settings_sung_lyrics">同时搜索你唱出的歌词</string>
+    <string name="settings_speech_pack_needed">需要在此手机上安装%1$s语音包</string>
+    <string name="settings_speech_pack_downloading">正在下载%1$s语音包</string>
+    <string name="settings_speech_pack_download">下载语音包</string>
 </resources>

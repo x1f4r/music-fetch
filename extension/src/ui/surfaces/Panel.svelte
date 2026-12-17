@@ -18,6 +18,7 @@
   import { provideSurface, type Platform } from '../context';
   import { LibraryController } from '../library.svelte';
   import { exportFileName, EXPORT_FORMATS, SessionController } from '../session.svelte';
+  import { followPendingStart, isDemo, startFromShortcut } from '../../triggers/pending';
   import { ListenSurface } from '../surface.svelte';
 
   /**
@@ -50,11 +51,16 @@
   const narrow = $derived(width < 320);
   const view = $derived(session?.view ?? null);
 
+  let stopPending: (() => void) | null = null;
+
   onMount(() => {
-    void surface.start();
+    const ready = surface.start();
+    // The Hum shortcut opens this panel and asks it to start (src/triggers/pending.ts).
+    if (!isDemo()) stopPending = followPendingStart((source) => startFromShortcut(listen, source), ready);
     void library.start();
   });
   onDestroy(() => {
+    stopPending?.();
     surface.stop();
     library.dispose();
     session?.dispose();

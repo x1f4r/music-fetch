@@ -20,6 +20,7 @@ nonisolated enum Copy {
     static var offline: String { AppLocale.string("You're offline. Saved to identify later.") }
     static var microphoneOff: String { AppLocale.string("Microphone access is off.") }
     static var systemAudioPrePrompt: String { AppLocale.string("macOS will ask to allow system audio recording.") }
+    static var speechPrePrompt: String { AppLocale.string("To search the words you sing, macOS will ask to allow speech recognition.") }
 
     static func rateLimited(seconds: Int) -> String {
         AppLocale.format("Too many requests. Trying again in %lld s.", seconds)

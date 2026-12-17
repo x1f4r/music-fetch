@@ -27,6 +27,8 @@ pub enum EvalCommand {
     Mixes(crate::eval_mixes::MixesArgs),
     /// Draft a mix's ground-truth tracklist from its description or comments.
     MixDraft(crate::eval_mixes::DraftArgs),
+    /// Score earlier `mixes` runs again against corrected ground truth.
+    MixesRescore(crate::eval_mixes::RescoreArgs),
 }
 
 #[derive(Args)]
@@ -72,6 +74,7 @@ pub fn run(command: Command) -> anyhow::Result<()> {
             Command::Eval(EvalCommand::Lyrics(args)) => evaluate(args).await,
             Command::Eval(EvalCommand::Mixes(args)) => crate::eval_mixes::run(args).await,
             Command::Eval(EvalCommand::MixDraft(args)) => crate::eval_mixes::draft(args).await,
+            Command::Eval(EvalCommand::MixesRescore(args)) => crate::eval_mixes::rescore(args),
         }
     })
 }

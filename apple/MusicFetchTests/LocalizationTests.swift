@@ -31,6 +31,9 @@ struct LocalizationTests {
             #expect(Copy.languageSystem == "跟随系统")
             #expect(Copy.contextLink(at: "1:20", in: "Boiler Room") == "位于 Boiler Room 的 1:20")
             #expect(Copy.noMatch(.tooQuiet) == "声音太小，无法听清")
+            #expect(Copy.soundsLike == "听起来像")
+            #expect(Copy.speechNote(.unsupported, language: "de-DE") == "这台 Mac 无法在本地识别德语（德国）语音。")
+            #expect(Copy.speechNote(.ready, language: "en-US") == "歌词文字在这台 Mac 上识别。")
 
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
@@ -39,6 +42,18 @@ struct LocalizationTests {
             #expect(Format.dayHeader(now, now: now, calendar: calendar) == "今天")
             #expect(Format.dayHeader(yesterday, now: now, calendar: calendar) == "昨天")
         }
+    }
+
+    /// A key missing from a catalog shows as English text, so both must hold the same keys.
+    @Test func catalogsHoldTheSameKeys() throws {
+        func keys(_ language: AppLanguage) throws -> Set<String> {
+            let url = try #require(AppLocale.bundle(for: language).url(forResource: "Localizable", withExtension: "strings"))
+            let table = try #require(NSDictionary(contentsOf: url) as? [String: String])
+            return Set(table.keys)
+        }
+        let english = try keys(.english)
+        #expect(english.count > 250)
+        #expect(try keys(.chineseSimplified) == english)
     }
 
     @Test func demoStateSupportsLanguageOverride() {

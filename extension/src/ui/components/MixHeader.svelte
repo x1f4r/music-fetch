@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t, tm } from '../../i18n';
+  import { getLanguage, t, tm } from '../../i18n';
   import { clock, identifiedCounts, sourceSite, statusRow, type SessionShape, type SessionView } from '../../models/session';
   import { text } from '../format';
   import Artwork from './Artwork.svelte';
@@ -33,7 +33,7 @@
     }
   });
   const items = $derived(detail.source?.item_count ?? 0);
-  const date = $derived(new Date(detail.entry.created_at_ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }));
+  const date = $derived(new Date(detail.entry.created_at_ms).toLocaleDateString(getLanguage(), { month: 'short', day: 'numeric' }));
 </script>
 
 <div class="mix-head" class:large>

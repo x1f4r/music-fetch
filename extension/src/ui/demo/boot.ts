@@ -1,6 +1,7 @@
 import { mount, tick, type Component } from 'svelte';
 import { setLanguage } from '../../i18n';
 import { browserPlatform } from '../../platform/browser-platform';
+import { useMemorySecrets } from '../../platform/secrets';
 import { settings, useMemorySettings } from '../../settings/settings';
 import type { Platform } from '../context';
 import type { EngineClient } from '../../engine/client';
@@ -41,6 +42,7 @@ export async function bootDemo(component: Component<SurfaceProps>, surface: Demo
   }
   const lang = params.get('lang');
   useMemorySettings(state.settings ?? DECIDED);
+  useMemorySecrets(state.secrets ?? {});
   if (lang) setLanguage(lang);
   settings.language.watch((next) => setLanguage(next));
   if (state.route && location.hash !== `#${state.route}`) history.replaceState(null, '', `${location.pathname}${location.search}#${state.route}`);

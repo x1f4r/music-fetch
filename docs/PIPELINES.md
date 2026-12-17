@@ -136,7 +136,7 @@ Run concurrently:
    while the user sang (`LiveSession::push_transcript`; with
    `ListenOptions::transcripts` the final one is awaited for up to 2 s after capture),
    or else, if a `SpeechToText` is available, a temp WAV of the capture is transcribed
-   (timeout 15 s). Hypotheses with < 3 real words are dropped (filler like "la", "na",
+   (timeout 15 s). Hypotheses with < 3 distinct real words are dropped (filler like "la", "na",
    "oh", "hmm" does not count), then `lyrics::search` (timeout 12 s); a pushed
    transcript's reported confidence c scales its matches' scores by 0.4 + 0.6·c. Store
    the best transcript.
@@ -223,11 +223,18 @@ Collected before any recognizer call:
 - Tracklist parser: handles `00:00 Artist - Title`, `[0:00] Artist – Title (Remix)`,
   `1. Artist - Title [Label] 03:45`, `01 | Artist - Title`, en/em dashes, `ID - ID`,
   `w/` mashups, `vs.`/`x` collaborations, labels in brackets, emoji/bullets, invisible
-  marks, `Track 01 - Title`, and lists written `Title (Original Mix) - Artist` (turned
-  around when only the left side carries a version). Times written as lengths
+  marks, `Track 01 - Title`, a stray colon after the time (`07:17: Artist - Title`),
+  and lists written `Title (Original Mix) - Artist` (turned around when only the left
+  side carries a version). Lists copied from tracklist sites end each title with the
+  record label in capitals (`Body VIRGIN`, `Pjanoo (ID Remix) PRYDA / DATA REC.`): when
+  more than half of the named entries do, the labels are removed (a title in capitals
+  throughout loses only a label seen elsewhere in the list). YouTube's placeholder
+  chapter `<Untitled Chapter 1>` (the stretch before a first timestamp that is not
+  0:00) is not an entry. Times written as lengths
   (`1. Song 03:45`, not increasing) are accumulated when they add up to 60–105 % of the
   duration. A tracklist is accepted when ≥ 3 entries have strictly increasing times
-  inside the duration and fewer than half read like song sections ("Intro", "Chorus");
+  inside the duration and fewer than half read like song sections ("Intro", "Chorus",
+  "Part 2"; a list of titles alone is rejected from a quarter on);
   among sources pick the one with the most valid entries (ties: chapters, description,
   pinned, uploader, other comments). When most entries have no artist (a live set, an
   album), the performer named at the start of the media title is used.
@@ -241,7 +248,8 @@ Collected before any recognizer call:
   ISRC/provider-id conflict + same song + compatible version, and is what stitching and
   deduplication use. `same_song` also accepts a version credited to its remixers in
   one place and to someone else in another ("Argy, Omnya – Aria" and "Habib Alberto –
-  Aria [Argy & Omnya RMX]").
+  Aria [Argy & Omnya RMX]"). Artist names compare without the country tags catalogs
+  add to tell namesakes apart ("BDT (KZ)", "Sama (US)").
 
 ### Local fingerprint matching (`fingerprint/`)
 
@@ -314,9 +322,13 @@ Never decide by duration alone. A single song must never be split.
 2. **Hinted pass** (timestamped tracklist): for each entry, the version-aware catalog
    lookup (`analyze::services::find_version`: a remix never resolves to its original) →
    preview → local match within [tᵢ − 30 s, tᵢ₊₁ + 30 s] (speed and key-lock search).
-   Verified → segment [tᵢ, tᵢ₊₁], `Confirmed`, evidence `PageHint` 0.95. Not verified →
+   Verified → segment [tᵢ, tᵢ₊₁], `Confirmed`, evidence `PageHint` 0.95. The lookups
+   and previews of the next four entries load while one is checked. Not verified →
    one Shazam probe at tᵢ + clamp((tᵢ₊₁ − tᵢ)/2, 20 s, 60 s): same song → `Confirmed`,
-   with the recognizer's exact version; another song → a second probe at ¾ of the
+   with the recognizer's exact version — except that a listed remix (rework, bootleg,
+   flip, dub, VIP) answered by the plain original keeps the listed version, the
+   original becoming an alternate (a remix is built on the original's recordings, so
+   the recognizer often matches those); another song → a second probe at ¾ of the
    entry, and the audio overrules the tracklist only when both probes name the same
    recording with agreeing start estimates (a sampled vocal heard twice does not follow
    the original's timeline; an answer naming the previous or next entry is the
@@ -522,10 +534,23 @@ matcher, which still searches every song.
    budget's `HintOptions`: one placement per (tempo, shift) of `offsets`, where the two
    windows' centres meet, unless retrieval already placed the track there. Hinted
    placements skip the pool cut, carry no votes and compete in the quick stage like any
-   other placement. `votes` adds a retrieval pass restricted to the hinted tracks so
-   their placements carry index votes (about +110 ms per search on an M4 core; off in
-   every budget until retrieval can do it in its first pass); `reserve` sends the first
-   N hits to the full rerank even when the quick stage cuts them (off).
+   other placement. `votes` gives the hinted tracks index votes in retrieval's one
+   pass (`retrieve_forced`): each query window keeps their nearest posting beyond its
+   neighbour limit, both shortlists keep them and their placements pass the pool cut,
+   while every other track is retrieved exactly as without (about +6 ms per search on
+   an M4 core); `reserve` sends the first N hits to the full rerank even when the quick
+   stage cuts them (off).
+7. Score: the hints carry each song's best window cosine and its rank among the hits,
+   which join the score model as `enc_best` and `enc_hit` (hit within the first 200),
+   with their own shift of "none of these" and their own calibration
+   (`ENC_WEIGHTS`, `ENC_NONE`, `CALIBRATION_ENCODER` in matcher.rs, fitted by
+   tools/eval/fit_encoder_terms.py on CHAD's song-disjoint halves with every other
+   weight fixed). The terms apply in the quick stage too, so the encoder's songs
+   compete there on its evidence. A search without the encoder is scored exactly as
+   before.
+8. In the app (`hum::MelodySearcher`) every search of a hum session, progressive and
+   final, uses the installed encoder with `EncoderBudget::for_device`: phones the
+   Android budget, computers the Mac budget, low-power mode the low-power budget.
 
 Measured on the held-out CHAD half with the c2k model (popularity prior off): top-1
 15.3 → 17.1 %, top-10 19.1 → 22.2 % with the Android budget; the encoder stage itself

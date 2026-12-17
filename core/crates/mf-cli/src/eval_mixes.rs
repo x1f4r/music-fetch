@@ -98,8 +98,24 @@ pub struct MixesArgs {
 pub struct DraftArgs {
     /// Link to a mix whose description or comments carry a tracklist.
     url: String,
+    /// Read yt-dlp's info JSON (with comments) from this file instead of
+    /// probing the link (offline; e.g. a kept `<key>.probe-comments.json`).
+    #[arg(long)]
+    probe_json: Option<PathBuf>,
     #[command(flatten)]
     tools: ToolArgs,
+}
+
+#[derive(Args)]
+pub struct RescoreArgs {
+    /// Manifest with the ground truth to score against.
+    manifest: PathBuf,
+    /// Earlier runs: `partial.jsonl` files (or report JSON lines) of `mf eval mixes`.
+    #[arg(required = true)]
+    runs: Vec<PathBuf>,
+    /// Where the rescored reports go.
+    #[arg(long)]
+    report_dir: PathBuf,
 }
 
 #[derive(Args, Clone)]
@@ -362,7 +378,7 @@ fn engine(args: &MixesArgs, paths: &Paths) -> anyhow::Result<Arc<EngineCtx>> {
 }
 
 /// One case run in one mode.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct CaseRun {
     id: String,
     kind: String,
@@ -374,13 +390,16 @@ struct CaseRun {
     probes: u32,
     uncached: u32,
     wall_s: f64,
+    /// Processor time the analysis took (all threads of this process).
+    #[serde(default)]
+    cpu_s: f64,
     error: Option<String>,
     metrics: Metrics,
     segments: Vec<SegmentOut>,
     log: Vec<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct SegmentOut {
     item: u32,
     start: String,
@@ -390,6 +409,10 @@ struct SegmentOut {
     title: String,
     tier: String,
     confidence: f32,
+    /// Services the track links to directly (search links left out).
+    links: Vec<String>,
+    /// Link into the source at the segment's start.
+    deep_link: bool,
 }
 
 fn segment_out(s: &Segment) -> SegmentOut {
@@ -402,7 +425,16 @@ fn segment_out(s: &Segment) -> SegmentOut {
         title: s.track.as_ref().map(|t| t.title.clone()).unwrap_or_default(),
         tier: format!("{:?}", s.tier),
         confidence: s.confidence,
+        links: direct_links(s),
+        deep_link: s.source_url.is_some(),
     }
+}
+
+fn direct_links(s: &Segment) -> Vec<String> {
+    s.track
+        .as_ref()
+        .map(|t| t.links.iter().filter(|l| !l.is_search).map(|l| format!("{:?}", l.service).to_lowercase()).collect())
+        .unwrap_or_default()
 }
 
 pub async fn run(args: MixesArgs) -> anyhow::Result<()> {
@@ -475,6 +507,75 @@ pub async fn run(args: MixesArgs) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Score earlier runs again against (corrected) ground truth, without
+/// analysing anything: the kept segments are matched anew. Times are kept to
+/// the second; links only count by their presence.
+pub fn rescore(args: RescoreArgs) -> anyhow::Result<()> {
+    let manifest: Manifest = serde_json::from_str(
+        &std::fs::read_to_string(&args.manifest).with_context(|| format!("reading {}", args.manifest.display()))?,
+    )
+    .context("parsing the manifest")?;
+    std::fs::create_dir_all(&args.report_dir)?;
+    let mut runs: Vec<CaseRun> = Vec::new();
+    for path in &args.runs {
+        let text = std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+        for line in text.lines().filter(|l| !l.trim().is_empty()) {
+            let mut run: CaseRun = serde_json::from_str(line).with_context(|| format!("parsing {}", path.display()))?;
+            let Some(case) = manifest.cases.iter().find(|c| c.id == run.id) else { continue };
+            if run.error.is_some() {
+                runs.push(run);
+                continue;
+            }
+            let segments = run.segments.iter().map(segment_in).collect::<anyhow::Result<Vec<_>>>()?;
+            let duration_ms = Some((run.duration_s * 1000.0).round() as u64);
+            let calls_per_hour = run.metrics.calls_per_hour;
+            run.heldout = case.heldout;
+            run.metrics = evaluate(case, &Scored { segments: &segments, duration_ms })?;
+            run.metrics.calls_per_hour = calls_per_hour;
+            runs.push(run);
+        }
+    }
+    write_reports(&args.report_dir, &runs)
+}
+
+/// A kept segment as a model segment, for scoring.
+fn segment_in(s: &SegmentOut) -> anyhow::Result<Segment> {
+    let kind = match s.kind.as_str() {
+        "Track" => SegmentKind::Track,
+        "Speech" => SegmentKind::Speech,
+        "Silence" => SegmentKind::Silence,
+        _ => SegmentKind::Unidentified,
+    };
+    let track = (kind == SegmentKind::Track).then(|| Track {
+        title: s.title.clone(),
+        artist: s.artist.clone(),
+        // Placeholders: scoring only counts whether direct links exist.
+        links: s
+            .links
+            .iter()
+            .map(|_| mfcore::model::ServiceLink {
+                service: mfcore::model::Service::Shazam,
+                url: String::new(),
+                is_search: false,
+            })
+            .collect(),
+        ..Track::default()
+    });
+    Ok(Segment {
+        id: String::new(),
+        item_index: s.item,
+        start_ms: parse_clock(&s.start)?,
+        end_ms: parse_clock(&s.end)?,
+        kind,
+        track,
+        confidence: s.confidence,
+        tier: mfcore::model::Tier::Unknown,
+        evidence: Vec::new(),
+        alternates: Vec::new(),
+        source_url: s.deep_link.then(String::new),
+    })
+}
+
 async fn run_case(
     engine: &Arc<EngineCtx>,
     paths: &Paths,
@@ -495,6 +596,7 @@ async fn run_case(
         probes: 0,
         uncached: 0,
         wall_s: 0.0,
+        cpu_s: 0.0,
         error: None,
         metrics: Metrics::default(),
         segments: Vec::new(),
@@ -527,11 +629,13 @@ async fn run_case(
         offline: args.offline || args.cached_only,
     };
     let started = Instant::now();
+    let cpu_before = process_cpu_s();
     let result =
         analyze::run_with(&ctx, &services, AnalyzeInput::Url(case.url.clone()), AnalyzeMode::Auto, &options).await;
     ctx.cleanup();
     let _ = engine.store.delete_sessions(std::slice::from_ref(&id));
     out.wall_s = started.elapsed().as_secs_f64();
+    out.cpu_s = process_cpu_s() - cpu_before;
     out.uncached = services.uncached.load(Ordering::Relaxed);
     match result {
         Ok(report) => {
@@ -540,7 +644,7 @@ async fn run_case(
             out.probes = report.probes;
             out.segments = report.segments.iter().map(segment_out).collect();
             out.log = report.log.clone();
-            out.metrics = match evaluate(case, &report) {
+            out.metrics = match evaluate(case, &Scored::of(&report)) {
                 Ok(m) => m,
                 Err(e) => {
                     out.error = Some(format!("ground truth: {e}"));
@@ -555,10 +659,31 @@ async fn run_case(
     out
 }
 
+/// User and system time of this process so far, in seconds.
+#[cfg(unix)]
+fn process_cpu_s() -> f64 {
+    // SAFETY: getrusage only writes the struct it is given.
+    let usage = unsafe {
+        let mut usage = std::mem::zeroed::<libc::rusage>();
+        if libc::getrusage(libc::RUSAGE_SELF, &mut usage) != 0 {
+            return 0.0;
+        }
+        usage
+    };
+    let secs = |t: libc::timeval| t.tv_sec as f64 + t.tv_usec as f64 / 1e6;
+    secs(usage.ru_utime) + secs(usage.ru_stime)
+}
+
+#[cfg(not(unix))]
+fn process_cpu_s() -> f64 {
+    0.0
+}
+
 // ---------------------------------------------------------------------------
 // Metrics
 
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Metrics {
     /// Mixes: ground-truth tracks (IDs excluded) and Track segments predicted.
     truth: usize,
@@ -583,13 +708,29 @@ pub struct Metrics {
     entries_correct_version: usize,
     entries_with_audio: usize,
     calls_per_hour: f64,
+    /// Share of predicted songs with a direct link to a streaming service, and
+    /// with a link into the source at their start.
+    linked: f64,
+    deep_linked: f64,
     /// Ground-truth tracks missed and predictions without a true counterpart.
     missed: Vec<String>,
     false_positives: Vec<String>,
     start_errors: Vec<(String, f64)>,
 }
 
-fn evaluate(case: &Case, report: &Report) -> anyhow::Result<Metrics> {
+/// What a case is scored on: the segments and the media duration.
+struct Scored<'a> {
+    segments: &'a [Segment],
+    duration_ms: Option<u64>,
+}
+
+impl<'a> Scored<'a> {
+    fn of(report: &'a Report) -> Self {
+        Scored { segments: &report.segments, duration_ms: report.duration_ms }
+    }
+}
+
+fn evaluate(case: &Case, report: &Scored<'_>) -> anyhow::Result<Metrics> {
     match case.kind {
         CaseKind::Mix => evaluate_mix(case, report),
         CaseKind::Single => Ok(evaluate_single(case, report)),
@@ -612,7 +753,7 @@ fn overlap(a: (u64, u64), b: (u64, u64)) -> u64 {
     a.1.min(b.1).saturating_sub(a.0.max(b.0))
 }
 
-fn evaluate_mix(case: &Case, report: &Report) -> anyhow::Result<Metrics> {
+fn evaluate_mix(case: &Case, report: &Scored<'_>) -> anyhow::Result<Metrics> {
     let duration = report.duration_ms.unwrap_or(0);
     let mut truth: Vec<Truth> = Vec::new();
     for (k, t) in case.tracks.iter().enumerate() {
@@ -688,6 +829,8 @@ fn evaluate_mix(case: &Case, report: &Report) -> anyhow::Result<Metrics> {
     }
     m.predicted = counted;
     let ratio = |a: usize, b: usize| if b == 0 { 1.0 } else { a as f64 / b as f64 };
+    m.linked = ratio(predicted.iter().filter(|s| !direct_links(s).is_empty()).count(), predicted.len());
+    m.deep_linked = ratio(predicted.iter().filter(|s| s.source_url.is_some()).count(), predicted.len());
     m.recall = ratio(matched, m.truth);
     m.recall_version = ratio(matched_version, m.truth);
     m.precision = ratio(correct, counted);
@@ -752,7 +895,7 @@ fn evaluate_mix(case: &Case, report: &Report) -> anyhow::Result<Metrics> {
     Ok(m)
 }
 
-fn evaluate_single(case: &Case, report: &Report) -> Metrics {
+fn evaluate_single(case: &Case, report: &Scored<'_>) -> Metrics {
     let mut m = Metrics::default();
     let Some(expect) = &case.expect else { return m };
     let truth = song_tracks(&expect.artist, &expect.title, &expect.aka);
@@ -777,7 +920,7 @@ fn evaluate_single(case: &Case, report: &Report) -> Metrics {
     m
 }
 
-fn evaluate_playlist(case: &Case, report: &Report) -> Metrics {
+fn evaluate_playlist(case: &Case, report: &Scored<'_>) -> Metrics {
     let mut m = Metrics::default();
     for (index, expect) in case.entries.iter().enumerate() {
         let Some(expect) = expect else { continue };
@@ -832,8 +975,8 @@ fn summary_line(run: &CaseRun) -> String {
     }
     let m = &run.metrics;
     let calls = format!(
-        "{} probes ({:.0}/h, {} uncached-miss), {:.0} s",
-        run.probes, m.calls_per_hour, run.uncached, run.wall_s
+        "{} probes ({:.0}/h, {} uncached-miss), {:.0} s ({:.0} s cpu)",
+        run.probes, m.calls_per_hour, run.uncached, run.wall_s, run.cpu_s
     );
     match run.kind.as_str() {
         "mix" => format!(
@@ -973,19 +1116,20 @@ fn mix_table(runs: &[&CaseRun], mode: &str, tag: &str) -> String {
         return String::new();
     }
     let mut out = format!("## Mixes ({mode}{tag})\n\n");
-    out += "| case | min | true | pred | recall | recall (ver.) | precision | precision (ver.) | start err med / p90 (bias) s | splits | merges | calls/h |\n";
-    out += "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n";
+    out += "| case | min | true | pred | recall | recall (ver.) | precision | precision (ver.) | start err med / p90 (bias) s | splits | merges | links | calls | calls/h | wall s | cpu s |\n";
+    out += "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n";
     let (mut truth, mut matched, mut matched_v, mut pred, mut correct, mut correct_v) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
     let (mut splits, mut merges, mut probes, mut hours) = (0, 0, 0u32, 0.0);
+    let (mut linked, mut wall, mut cpu) = (0.0, 0.0, 0.0);
     let mut errors = Vec::new();
     for r in &mixes {
         let m = &r.metrics;
         if let Some(e) = &r.error {
-            out += &format!("| {} | | | | error: {e} | | | | | | | |\n", r.id);
+            out += &format!("| {} | | | | error: {e} | | | | | | | | | | | |\n", r.id);
             continue;
         }
         out += &format!(
-            "| {} | {:.0} | {} | {} | {:.1} % | {:.1} % | {:.1} % | {:.1} % | {:.1} / {:.1} ({:+.1}) | {} | {} | {:.1} |\n",
+            "| {} | {:.0} | {} | {} | {:.1} % | {:.1} % | {:.1} % | {:.1} % | {:.1} / {:.1} ({:+.1}) | {} | {} | {:.0} % | {} | {:.1} | {:.0} | {:.0} |\n",
             r.id,
             r.duration_s / 60.0,
             m.truth,
@@ -999,9 +1143,16 @@ fn mix_table(runs: &[&CaseRun], mode: &str, tag: &str) -> String {
             m.start_bias_s,
             m.splits,
             m.merges,
-            m.calls_per_hour
+            m.linked * 100.0,
+            r.probes,
+            m.calls_per_hour,
+            r.wall_s,
+            r.cpu_s
         );
         truth += m.truth as f64;
+        linked += m.linked * m.predicted as f64;
+        wall += r.wall_s;
+        cpu += r.cpu_s;
         matched += m.recall * m.truth as f64;
         matched_v += m.recall_version * m.truth as f64;
         pred += m.predicted as f64;
@@ -1015,7 +1166,7 @@ fn mix_table(runs: &[&CaseRun], mode: &str, tag: &str) -> String {
     }
     errors.sort_by(f64::total_cmp);
     out += &format!(
-        "| **all** | {:.0} | {:.0} | {:.0} | **{:.1} %** | {:.1} % | **{:.1} %** | {:.1} % | **{:.1}** / {:.1} | {} | {} | **{:.1}** |\n\n",
+        "| **all** | {:.0} | {:.0} | {:.0} | **{:.1} %** | {:.1} % | **{:.1} %** | {:.1} % | **{:.1}** / {:.1} | {} | {} | {:.0} % | {} | **{:.1}** | {:.0} | {:.0} |\n\n",
         hours * 60.0,
         truth,
         pred,
@@ -1027,7 +1178,11 @@ fn mix_table(runs: &[&CaseRun], mode: &str, tag: &str) -> String {
         percentile(&errors, 0.9),
         splits,
         merges,
-        probes as f64 / hours.max(1e-9)
+        100.0 * linked / pred.max(1.0),
+        probes,
+        probes as f64 / hours.max(1e-9),
+        wall,
+        cpu
     );
     out
 }
@@ -1145,9 +1300,14 @@ fn clock(ms: u64) -> String {
 
 /// Print a draft `tracks` array for a mix from its published tracklist.
 pub async fn draft(args: DraftArgs) -> anyhow::Result<()> {
-    let backend = YtDlpSubprocess::new(args.tools.config());
-    let url = args.url.clone();
-    let json = tokio::task::spawn_blocking(move || backend.probe(url, true, TaskHandle::detached())).await??;
+    let json = match &args.probe_json {
+        Some(path) => std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?,
+        None => {
+            let backend = YtDlpSubprocess::new(args.tools.config());
+            let url = args.url.clone();
+            tokio::task::spawn_blocking(move || backend.probe(url, true, TaskHandle::detached())).await??
+        }
+    };
     let info = parse_probe(&json)?;
     let hints = hints::collect(&info, &[], None);
     let Some(list) = hints.tracklist else {

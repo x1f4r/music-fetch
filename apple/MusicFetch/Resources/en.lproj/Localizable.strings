@@ -178,7 +178,7 @@
 "Needed to recognize humming, whistling and singing. Stays on this Mac." = "Needed to recognize humming, whistling and singing. Stays on this Mac.";
 "While humming" = "While humming";
 "Also search lyrics you sing" = "Also search lyrics you sing";
-"Stop automatically after a pause" = "Stop automatically after a pause";
+"Stop automatically" = "Stop automatically";
 "On disk" = "On disk";
 "Cached audio" = "Cached audio";
 "Clear Cache" = "Clear Cache";
@@ -275,3 +275,20 @@
 "Lyrics come from LRCLIB." = "Lyrics come from LRCLIB.";
 "Links are read with yt-dlp, run by the bundled Python and QuickJS." = "Links are read with yt-dlp, run by the bundled Python and QuickJS.";
 "Pitch tracking uses the SwiftF0 model." = "Pitch tracking uses the SwiftF0 model.";
+
+/* Live answers, sung words, melody model */
+"Sounds like" = "Sounds like";
+"Stops listening and shows the matches" = "Stops listening and shows the matches";
+"Not sure. Try humming the chorus." = "Not sure. Try humming the chorus.";
+"Not sure. Try different words." = "Not sure. Try different words.";
+"%1$@ by %2$@, %3$@" = "%1$@ by %2$@, %3$@";
+"Melody model" = "Melody model";
+"Helps recognize more hums." = "Helps recognize more hums.";
+"Download the melody model" = "Download the melody model";
+"Update the melody model" = "Update the melody model";
+"Installed" = "Installed";
+"Speech recognition is off for Music Fetch in System Settings." = "Speech recognition is off for Music Fetch in System Settings.";
+"This Mac can't recognize %@ speech on its own." = "This Mac can't recognize %@ speech on its own.";
+"Words are recognized on this Mac." = "Words are recognized on this Mac.";
+"After a pause, or as soon as the song is clear." = "After a pause, or as soon as the song is clear.";
+"To search the words you sing, macOS will ask to allow speech recognition." = "To search the words you sing, macOS will ask to allow speech recognition.";

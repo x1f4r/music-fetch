@@ -11,6 +11,7 @@ import { HOST_PORT } from '@/src/messaging/protocol';
 import { installHeaderRules } from '@/src/net/rules';
 import { closeOffscreenHost, ensureOffscreenHost } from '@/src/platform/offscreen';
 import { needsProviderPanel, settings } from '@/src/settings/settings';
+import { startTriggers } from '@/src/triggers/background';
 
 /**
  * Chromium: the service worker routes. It starts and closes the offscreen engine host,
@@ -23,8 +24,10 @@ import { needsProviderPanel, settings } from '@/src/settings/settings';
  */
 export default defineBackground(() => {
   setLanguage('auto');
-  void settings.language.getValue().then((lang) => setLanguage(lang));
-  settings.language.watch((lang) => setLanguage(lang));
+  const languageReady = settings.language.getValue().then(
+    (lang) => void setLanguage(lang),
+    () => undefined,
+  );
   const firefox = import.meta.env.FIREFOX;
   const host = firefox ? startFirefoxHost() : null;
 
@@ -46,6 +49,12 @@ export default defineBackground(() => {
   });
   notifications.listenToClicks();
   host?.onActivity((activity) => notifications.report(activity));
+  // Shortcuts and context menus: identify without opening a surface (X7).
+  const triggers = startTriggers({ host, notifier: notifications.notifier, languageReady });
+  settings.language.watch((lang) => {
+    setLanguage(lang);
+    triggers.refreshMenus();
+  });
 
   onControl({
     'mf:host.ensure': async () => {

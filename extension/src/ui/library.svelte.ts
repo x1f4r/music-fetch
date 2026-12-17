@@ -1,6 +1,6 @@
 import type { EngineClient } from '../engine/client';
 import { libraryQuery, type LibraryEntry } from '../engine/types';
-import type { Message } from '../i18n';
+import { getLanguage, type Message } from '../i18n';
 import {
   copyText,
   deleteNeedsConfirm,
@@ -57,7 +57,7 @@ export class LibraryController {
   }
 
   get sections(): LibrarySection[] {
-    return librarySections(this.visible, this.options.now?.() ?? Date.now(), { pinnedSection: (this.options.pinnedSection ?? true) && this.filter !== 'pinned' });
+    return librarySections(this.visible, this.options.now?.() ?? Date.now(), { pinnedSection: (this.options.pinnedSection ?? true) && this.filter !== 'pinned', locale: getLanguage() });
   }
 
   get order(): LibraryEntry[] {

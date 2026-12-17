@@ -126,6 +126,7 @@ fn hint(start_s: u64, t: &Track) -> TrackHint {
         title: t.title.clone(),
         is_id: false,
         raw: String::new(),
+        guessed_artist: false,
     }
 }
 
@@ -183,6 +184,7 @@ async fn a_title_artist_list_is_turned_around() {
             title: t.artist.clone(),
             is_id: false,
             raw: String::new(),
+            guessed_artist: false,
         })
         .collect();
     let list = Tracklist { source: HintSource::Chapters, entries };
@@ -211,6 +213,75 @@ async fn a_wrong_hint_is_overruled_by_the_audio() {
     assert_eq!(found[1].2, "Actually Played", "{:#?}", report.log);
     let second = &report.pieces.iter().find(|p| p.start_ms == 130_000).unwrap();
     assert!(second.alternates.iter().any(|t| t.title == "Claimed"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_listed_remix_answered_by_its_original_stays_the_remix() {
+    // The recognizer hears the original's vocals in the remix the list names;
+    // a plain entry answered with a live version takes the recognizer's version.
+    let a = track("A", "First", 130);
+    let original = track("B", "Second", 200);
+    let remix = track("B", "Second (C Remix)", 200);
+    let plain = track("D", "Third", 110);
+    let live = track("D", "Third (Live)", 110);
+    let plays = vec![play(0, 130, &a, 0), play(130, 250, &original, 0), play(250, 360, &live, 0)];
+    let audio = noise(360, 9);
+    let media = TempPcm::new(&audio);
+    let mut services = FakeServices::new(audio, plays).with_preview_of(&a, 40, 30);
+    // Neither listed version is in the catalog: both entries need a probe.
+    services.catalog.retain(|t| t.title == "First");
+    let list =
+        Tracklist { source: HintSource::Description, entries: vec![hint(0, &a), hint(130, &remix), hint(250, &plain)] };
+    let report = analyze(&services, &media.pcm, MixHints { tracklist: Some(list), untimed: Vec::new() }).await;
+    let found = songs(&report.pieces);
+    let titles: Vec<&str> = found.iter().map(|f| f.2.as_str()).collect();
+    assert_eq!(titles, vec!["First", "Second (C Remix)", "Third (Live)"], "{:#?}", report.log);
+    let second = report.pieces.iter().find(|p| p.start_ms == 130_000).unwrap();
+    assert!(second.alternates.iter().any(|t| t.title == "Second"), "{:?}", second.alternates);
+    assert_eq!(second.to_segment(None).tier, crate::model::Tier::Confirmed);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_guessed_artist_does_not_contradict_the_audio() {
+    // A jukebox lists titles only and its media title starts with an event name,
+    // taken for the performer; the songs are by other artists.
+    let listed: Vec<Track> = (0..4).map(|k| track(&format!("Singer {k}"), &format!("Song Title {k}"), 150)).collect();
+    let plays: Vec<Play> =
+        listed.iter().enumerate().map(|(k, t)| play(k as u64 * 150, k as u64 * 150 + 150, t, 0)).collect();
+    let audio = noise(600, 10);
+    let media = TempPcm::new(&audio);
+    let mut services = FakeServices::new(audio, plays);
+    services.catalog.clear();
+    let entries = listed
+        .iter()
+        .enumerate()
+        .map(|(k, t)| TrackHint {
+            start_ms: k as u64 * 150_000,
+            artist: "World Music Day".into(),
+            title: t.title.clone(),
+            is_id: false,
+            raw: String::new(),
+            guessed_artist: true,
+        })
+        .collect();
+    let list = Tracklist { source: HintSource::Chapters, entries };
+    let report = analyze(&services, &media.pcm, MixHints { tracklist: Some(list), untimed: Vec::new() }).await;
+    assert!(!report.log.iter().any(|l| l.contains("does not match")), "{:#?}", report.log);
+    let found = songs(&report.pieces);
+    assert_eq!(found.len(), 4, "{found:?}");
+    for (k, piece) in report.pieces.iter().filter(|p| p.kind == SegmentKind::Track).enumerate() {
+        assert_eq!(piece.track.as_ref().unwrap().artist, format!("Singer {k}"));
+        assert_eq!(piece.start_ms, k as u64 * 150_000);
+    }
+}
+
+#[test]
+fn derivative_versions() {
+    assert!(hints::is_derivative(&hints::version_key("Relax (DJ Kaktuz Remix)")));
+    assert!(hints::is_derivative(&hints::version_key("Big Love (VIP)")));
+    assert!(!hints::is_derivative(&hints::version_key("Hotel California (Live 1977)")));
+    assert!(!hints::is_derivative(&hints::version_key("Strobe (Club Edit)")));
+    assert!(!hints::is_derivative(&hints::version_key("Title")));
 }
 
 #[tokio::test(flavor = "multi_thread")]
