@@ -37,20 +37,48 @@ runs:
         fi
         echo "CHROMIUM_BIN=$BROWSERS_DIR/chrome/linux-$CHROME_VERSION/chrome-linux64/chrome" >> "$GITHUB_ENV"
         echo "FIREFOX_BIN=$(find "$BROWSERS_DIR/firefox" -maxdepth 3 -type f -name firefox | head -1)" >> "$GITHUB_ENV"
+    - name: Cache display and audio packages
+      if: inputs.display-audio == 'true'
+      uses: actions/cache@v6
+      with:
+        path: ~/.cache/mf-apt-debs
+        key: apt-pulseaudio-v1-${{ runner.os }}-${{ env.ImageOS }}-${{ env.ImageVersion }}
+        restore-keys: apt-pulseaudio-v1-${{ runner.os }}-${{ env.ImageOS }}-
     - name: Display and audio
       if: inputs.display-audio == 'true'
       shell: bash
       run: |
+        export DEBIAN_FRONTEND=noninteractive
+        export NEEDRESTART_SUSPEND=1
+        DEB_DIR="$HOME/.cache/mf-apt-debs"
         pkgs=()
         command -v xvfb-run >/dev/null || pkgs+=(xvfb)
         command -v pulseaudio >/dev/null || pkgs+=(pulseaudio)
         if ((${#pkgs[@]} > 0)); then
-          if [[ -f /etc/apt/sources.list.d/ubuntu.sources ]]; then
-            sudo apt-get update -qq -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-
-          else
-            sudo apt-get update -qq
+          installed=0
+          if [[ -d "$DEB_DIR" ]] && ls "$DEB_DIR"/*.deb >/dev/null 2>&1; then
+            if sudo -E dpkg -i "$DEB_DIR"/*.deb >/dev/null 2>&1; then
+              installed=1
+            else
+              sudo -E dpkg --configure -a >/dev/null 2>&1 || true
+            fi
           fi
-          sudo apt-get install -y -qq --no-install-recommends "${pkgs[@]}" >/dev/null
+          if (( !installed )); then
+            rm -rf "$DEB_DIR"
+            mkdir -p "$DEB_DIR/partial"
+            if [[ -f /etc/apt/sources.list.d/ubuntu.sources ]]; then
+              sudo apt-get update -qq -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-
+            else
+              sudo apt-get update -qq
+            fi
+            sudo -E apt-get install -y -qq --no-install-recommends \
+              -o Dir::Cache::archives="$DEB_DIR" \
+              -o Dpkg::Options::="--force-confdef" \
+              -o Dpkg::Options::="--force-confold" \
+              "${pkgs[@]}" >/dev/null
+            sudo rm -rf "$DEB_DIR/partial" "$DEB_DIR/lock"
+            sudo chown -R "$(id -u):$(id -g)" "$DEB_DIR"
+          fi
         fi
         pulseaudio --start --exit-idle-time=-1
         pactl load-module module-null-sink sink_name=mf_ci >/dev/null

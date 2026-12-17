@@ -72,7 +72,7 @@ struct ListenStage: View {
                 }
             }
             .animation(app.motion(.hero), value: showsTrace)
-            .animation(.easeInOut(duration: 0.2), value: listen.showsLiveAnswers)
+            .animation(app.demo?.fast == true ? .linear(duration: 0) : .easeInOut(duration: 0.2), value: listen.showsLiveAnswers)
         }
     }
 }
@@ -104,7 +104,7 @@ struct StateLine: View {
         .multilineTextAlignment(.center)
         .lineLimit(2)
         .minimumScaleFactor(0.8)
-        .animation(.easeInOut(duration: 0.15), value: listen.stateLine)
+        .animation(listen.fastDemo ? .linear(duration: 0) : .easeInOut(duration: 0.15), value: listen.stateLine)
         // Read through announcements only (§8), so the line itself isn't a live region.
         .accessibilityAddTraits(.isStaticText)
     }
@@ -134,7 +134,7 @@ struct RecoveryRow: View {
                 }
             }
         }
-        .animation(.easeInOut(duration: 0.15), value: actions)
+        .animation(listen.fastDemo ? .linear(duration: 0) : .easeInOut(duration: 0.15), value: actions)
     }
 }
 
@@ -164,7 +164,7 @@ struct LiveAnswersView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .animation(.easeInOut(duration: 0.2), value: answers.candidates.map(\.liveKey))
+        .animation(listen.fastDemo ? .linear(duration: 0) : .easeInOut(duration: 0.2), value: answers.candidates.map(\.liveKey))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Copy.soundsLike)
         .accessibilityIdentifier("mf.liveAnswers")

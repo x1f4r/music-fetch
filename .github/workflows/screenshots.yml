@@ -20,38 +20,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  core:
-    name: Engine for screenshots
-    runs-on: macos-15
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
-    steps:
-      - uses: actions/checkout@v7
-      - name: Toolchain
-        working-directory: core
-        run: rustup show
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: core
-          key: screenshots-arm64-debug
-      # The demo states and unit tests run on the app's fake engine on arm64 runners;
-      # a single-architecture debug core build is enough (universal release is checked in CI).
-      - name: Build
-        env:
-          CARGO_PROFILE_DEV_DEBUG: "0"
-        run: scripts/build-core-apple.sh --debug --archs arm64
-      - uses: actions/upload-artifact@v7
-        with:
-          name: screenshots-core
-          path: |
-            apple/MusicFetchCore/MfCoreFFI.xcframework
-            apple/MusicFetchCore/Sources/MusicFetchCore/MusicFetchCore.swift
-          if-no-files-found: error
-          retention-days: 3
-
   shots:
     name: Screenshots (${{ matrix.os }})
-    needs: core
     strategy:
       fail-fast: false
       matrix:
@@ -65,10 +35,32 @@ jobs:
       DEVELOPER_DIR: ${{ matrix.xcode }}/Contents/Developer
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      # Reuse the universal MusicFetchCore built and cached by CI / macOS app on main
+      # (or on this PR) so Screenshots starts immediately with no separate Rust job.
+      - name: Restore compiled Apple core
+        id: apple-core-cache
+        uses: actions/cache/restore@v6
         with:
-          name: screenshots-core
-          path: apple/MusicFetchCore
+          path: |
+            apple/MusicFetchCore/MfCoreFFI.xcframework
+            apple/MusicFetchCore/Sources/MusicFetchCore/MusicFetchCore.swift
+            apple/MusicFetchCore/rust-crates.json
+          key: apple-core-universal-v1-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**', 'core/vendor/**', 'scripts/build-core-apple.sh', 'scripts/lib/rust-env.sh') }}
+      - uses: ./.github/actions/setup-rust
+        if: steps.apple-core-cache.outputs.cache-hit != 'true'
+        with:
+          targets: "aarch64-apple-darwin"
+      - uses: Swatinem/rust-cache@v2
+        if: steps.apple-core-cache.outputs.cache-hit != 'true'
+        with:
+          workspaces: core
+          shared-key: apple-macos
+          save-if: "false"
+      - name: Build Apple core (arm64 fallback on core/ changes)
+        if: steps.apple-core-cache.outputs.cache-hit != 'true'
+        env:
+          MF_CORE_FAST_LINK: "1"
+        run: scripts/build-core-apple.sh --archs arm64
       - name: Environment
         run: |
           xcodebuild -version
@@ -76,10 +68,24 @@ jobs:
           system_profiler SPDisplaysDataType | grep -E 'Resolution|Retina' || true
       - name: XcodeGen and displayplacer
         run: |
-          pkgs=()
-          command -v xcodegen >/dev/null || pkgs+=(xcodegen)
-          command -v displayplacer >/dev/null || pkgs+=(displayplacer)
-          ((${#pkgs[@]} > 0)) && brew install "${pkgs[@]}" || true
+          set -euo pipefail
+          mkdir -p /tmp/mf-tools
+          if ! command -v xcodegen >/dev/null; then
+            curl -sSfL -o /tmp/xcodegen.zip \
+              https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+            echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  /tmp/xcodegen.zip" | shasum -a 256 -c -
+            unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen-pkg
+            rm -f /tmp/xcodegen.zip
+            echo "/tmp/xcodegen-pkg/xcodegen/bin" >> "$GITHUB_PATH"
+            PATH="/tmp/xcodegen-pkg/xcodegen/bin:$PATH"
+          fi
+          if ! command -v displayplacer >/dev/null; then
+            curl -sSfL -o /tmp/mf-tools/displayplacer \
+              https://github.com/jakehilborn/displayplacer/releases/download/v1.4.0/displayplacer-apple-v140
+            echo "0572c3d2918e47c7e0b9d7723907864e2ea2b53b9d3b02379769fffcf44f7ea0  /tmp/mf-tools/displayplacer" | shasum -a 256 -c -
+            chmod +x /tmp/mf-tools/displayplacer
+            echo "/tmp/mf-tools" >> "$GITHUB_PATH"
+          fi
           xcodegen generate --spec apple/project.yml --quiet
       - name: Allow UI automation
         run: sudo automationmodetool enable-automationmode-without-authentication || true
@@ -105,20 +111,25 @@ jobs:
               subprocess.run(["displayplacer", arg])
           PY
           defaults write com.apple.dock autohide -bool true && killall Dock || true
-          sleep 2
+          for _ in $(seq 30); do
+            pgrep -x Dock >/dev/null && break
+            sleep 0.1
+          done
           system_profiler SPDisplaysDataType | grep -iE 'resolution|ui looks' || true
       - name: Unit tests
         if: matrix.os == 'macos-26'
         run: |
           xcodebuild test -project apple/MusicFetch.xcodeproj -scheme MusicFetch -configuration Debug \
             -destination 'platform=macOS,arch=arm64' -derivedDataPath build/DerivedData \
-            -resultBundlePath build/unit.xcresult CODE_SIGN_IDENTITY=- | tail -n 60
+            -resultBundlePath build/unit.xcresult CODE_SIGN_IDENTITY=- \
+            COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf | tail -n 60
           test "${PIPESTATUS[0]}" -eq 0
       - name: Screenshots
         run: |
           xcodebuild test -project apple/MusicFetch.xcodeproj -scheme MusicFetchUITests -configuration Debug \
             -destination 'platform=macOS,arch=arm64' -derivedDataPath build/DerivedData \
-            -resultBundlePath build/shots.xcresult CODE_SIGN_IDENTITY=- | grep -E 'error:|failed|passed|Executed|\*\*' | tail -n 200
+            -resultBundlePath build/shots.xcresult CODE_SIGN_IDENTITY=- \
+            COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf | grep -E 'error:|failed|passed|Executed|\*\*' | tail -n 200
           test "${PIPESTATUS[0]}" -eq 0
       - name: Collect
         if: always()

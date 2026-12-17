@@ -15,6 +15,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { await RenderHarness.run() }
             return
         }
+        if let demoSession = DemoSessionHost.shared {
+            demoSession.start()
+        }
         #endif
         NSApp.servicesProvider = self
         NSUpdateDynamicServices()

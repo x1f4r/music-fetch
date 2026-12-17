@@ -83,13 +83,20 @@ mkdir -p "$STAGE_DIR"
 # inside core/ so rust-toolchain.toml applies.
 cargo_profile_args=()
 [[ "$PROFILE" == "release" ]] && cargo_profile_args=(--release)
+extra_rustc_args=()
+# PR CI can skip cross-crate ThinLTO on mfcore alone (keeping opt-level=3 and reusing
+# all release-compiled dependencies from main's cache). Release/main builds leave this off.
+if [[ "$PROFILE" == "release" && "${MF_CORE_FAST_LINK:-0}" == "1" ]]; then
+  extra_rustc_args=(-C lto=no -C codegen-units=16)
+fi
 thin_libs=()
 for target in "${TARGETS[@]}"; do
   log "Building mfcore ($PROFILE, $target)"
   (
     cd "$CORE_DIR"
     cargo rustc -p mfcore --lib --target "$target" --crate-type staticlib \
-      ${cargo_profile_args[@]+"${cargo_profile_args[@]}"} -- --print native-static-libs
+      ${cargo_profile_args[@]+"${cargo_profile_args[@]}"} -- --print native-static-libs \
+      ${extra_rustc_args[@]+"${extra_rustc_args[@]}"}
   ) 2>&1 | tee "$STAGE_DIR/cargo-$PROFILE-$target.log"
   thin="$CORE_DIR/target/$target/$PROFILE/libmfcore.a"
   [[ -f "$thin" ]] || die "cargo did not produce $thin"
@@ -255,6 +262,37 @@ else
   mv "$staged" "$XCFRAMEWORK"
   printf '%s\n' "$stamp" >"$STAMP_FILE"
   log "Wrote ${XCFRAMEWORK#"$ROOT_DIR"/} ($(du -sh "$XCFRAMEWORK" | cut -f 1))"
+fi
+
+# 6. Crate licenses for Settings › About › Licenses (cached alongside the core package).
+if ((${#TARGETS[@]} == 2)); then
+  licenses_tmp="$STAGE_DIR/rust-crates.json.tmp"
+  licenses_out="$PACKAGE_DIR/rust-crates.json"
+  for target in "${TARGETS[@]}"; do
+    (
+      cd "$CORE_DIR"
+      cargo metadata --format-version 1 --locked --filter-platform "$target"
+    ) | jq '
+      . as $m
+      | ($m.resolve.nodes
+          | map({key: .id, value: [.deps[] | select(any(.dep_kinds[]; .kind == null)) | .pkg]})
+          | from_entries) as $graph
+      | ($m.packages[] | select(.name == "mfcore") | .id) as $root
+      | {seen: {}, queue: [$root]}
+      | until(.queue | length == 0;
+          .queue[0] as $id
+          | .queue |= .[1:]
+          | if .seen[$id] then . else (.seen[$id] = true | .queue += ($graph[$id] // [])) end)
+      | (.seen | keys) as $ids
+      | [$m.packages[] | select(.id as $id | $ids | index($id)) | select(.name != "mfcore")
+          | {name, version, license}]' || die "listing the engine crates failed"
+  done | jq -s 'add | unique_by(.name + " " + .version) | sort_by(.name)' >"$licenses_tmp" ||
+    die "listing the engine crates failed"
+  if cmp -s "$licenses_tmp" "$licenses_out"; then
+    rm -f "$licenses_tmp"
+  else
+    mv "$licenses_tmp" "$licenses_out"
+  fi
 fi
 
 log "Core $PROFILE build ready"

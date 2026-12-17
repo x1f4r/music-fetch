@@ -72,8 +72,6 @@ for dir in "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/*/bin; do
 done
 [[ -n "$llvm_bin" ]] || { echo "error: llvm-objdump not found in $ANDROID_NDK_HOME" >&2; exit 1; }
 
-command -v cargo-ndk >/dev/null || { echo "error: cargo-ndk is not installed (cargo install cargo-ndk --version 4.1.2 --locked)" >&2; exit 1; }
-
 triple_for() {
   case "$1" in
     arm64-v8a) echo aarch64-linux-android ;;
@@ -84,10 +82,10 @@ triple_for() {
 
 IFS=',' read -r -a abi_list <<< "$abis"
 [[ ${#abi_list[@]} -gt 0 ]] || { echo "error: no ABIs given" >&2; exit 2; }
-target_args=()
+cargo_target_args=()
 for abi in "${abi_list[@]}"; do
-  triple_for "$abi" >/dev/null || { echo "error: unsupported ABI '$abi' (arm64-v8a, x86_64)" >&2; exit 2; }
-  target_args+=(-t "$abi")
+  triple="$(triple_for "$abi")" || { echo "error: unsupported ABI '$abi' (arm64-v8a, x86_64)" >&2; exit 2; }
+  cargo_target_args+=(--target "$triple")
 done
 
 cargo_profile_args=()
@@ -97,10 +95,32 @@ echo "==> Building mfcore ($profile) for ${abi_list[*]} (API $MIN_SDK, NDK $(bas
 # Stale ABIs would ship libraries whose checksums no longer match the bindings.
 rm -rf "$JNI_LIBS"
 mkdir -p "$JNI_LIBS"
+# Compile every requested ABI in one cargo invocation so multi-target LTO/codegen
+# runs in parallel across CPU cores while sharing build scripts and proc-macros.
 (
   cd "$CORE"
-  cargo ndk "${target_args[@]}" -P "$MIN_SDK" -o "$JNI_LIBS" build -p mfcore ${cargo_profile_args[@]+"${cargo_profile_args[@]}"}
+  for abi in "${abi_list[@]}"; do
+    triple="$(triple_for "$abi")"
+    triple_us="${triple//-/_}"
+    triple_up="$(printf '%s' "$triple_us" | tr '[:lower:]' '[:upper:]')"
+    clang="$llvm_bin/${triple}${MIN_SDK}-clang"
+    [[ -x "$clang" ]] || { echo "error: NDK compiler not found at $clang" >&2; exit 1; }
+    export "CC_${triple_us}=$clang"
+    export "CXX_${triple_us}=${clang}++"
+    export "AR_${triple_us}=$llvm_bin/llvm-ar"
+    export "RANLIB_${triple_us}=$llvm_bin/llvm-ranlib"
+    export "CARGO_TARGET_${triple_up}_LINKER=$clang"
+    export "CARGO_TARGET_${triple_up}_RUSTFLAGS=${RUSTFLAGS:+$RUSTFLAGS }-C link-arg=-Wl,-z,max-page-size=16384"
+  done
+  cargo build "${cargo_target_args[@]}" -p mfcore --lib ${cargo_profile_args[@]+"${cargo_profile_args[@]}"}
 )
+for abi in "${abi_list[@]}"; do
+  triple="$(triple_for "$abi")"
+  built_lib="$CORE/target/$triple/$profile/libmfcore.so"
+  [[ -f "$built_lib" ]] || { echo "error: $built_lib was not built" >&2; exit 1; }
+  mkdir -p "$JNI_LIBS/$abi"
+  cp "$built_lib" "$JNI_LIBS/$abi/libmfcore.so"
+done
 
 # Generate from the unstripped library of the same build that ships, so the
 # embedded checksums match. Library mode reads core/crates/mfcore/uniffi.toml

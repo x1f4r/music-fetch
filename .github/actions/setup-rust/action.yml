@@ -1,0 +1,33 @@
+name: Setup Rust toolchain
+description: Install the pinned Rust channel from core/rust-toolchain.toml with only the components and targets needed by this job.
+
+inputs:
+  components:
+    description: Space-separated rustup components to install (e.g. "rustfmt clippy")
+    required: false
+    default: ""
+  targets:
+    description: Space-separated rustup targets to install
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Install Rust toolchain
+      shell: bash
+      run: |
+        set -euo pipefail
+        for dir in "$HOME/.cargo/bin" /opt/homebrew/opt/rustup/bin; do
+          [[ -d "$dir" ]] && echo "$dir" >> "$GITHUB_PATH" && PATH="$dir:$PATH"
+        done
+        channel="$(sed -n 's/^channel = "\(.*\)"/\1/p' core/rust-toolchain.toml | head -1)"
+        [[ -n "$channel" ]] || { echo "error: could not read channel from core/rust-toolchain.toml" >&2; exit 1; }
+        args=(toolchain install "$channel" --profile minimal --no-self-update)
+        for c in ${{ inputs.components }}; do args+=(-c "$c"); done
+        for t in ${{ inputs.targets }}; do args+=(-t "$t"); done
+        rustup "${args[@]}"
+        # Pin RUSTUP_TOOLCHAIN so cargo inside core/ uses this exact channel without
+        # triggering rust-toolchain.toml to download unused cross-compile targets.
+        echo "RUSTUP_TOOLCHAIN=$channel" >> "$GITHUB_ENV"
+        rustc +"$channel" --version

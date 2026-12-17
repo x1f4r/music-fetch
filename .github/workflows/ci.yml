@@ -23,20 +23,27 @@ jobs:
     name: Engine (Rust)
     runs-on: ubuntu-24.04
     env:
-      # Optimize workspace crates in tests (DSP/melody/fingerprint suites run ~35x faster)
-      # and skip DWARF debuginfo in CI builds so compile, link and cache stay fast.
+      # Optimize workspace crates in tests (DSP/melody/fingerprint suites run ~35x faster),
+      # parallelize codegen across runner cores, and skip DWARF debuginfo in CI builds.
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
-      CARGO_PROFILE_TEST_OPT_LEVEL: "1"
+      CARGO_PROFILE_TEST_OPT_LEVEL: "2"
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: "64"
     steps:
       - uses: actions/checkout@v7
-      - name: Toolchain
-        working-directory: core
-        run: rustup show
+      - uses: ./.github/actions/setup-rust
+        with:
+          components: "rustfmt clippy"
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: core
-          key: core-linux-opt2
+          shared-key: core-linux
+      - name: Configure fast linker
+        run: |
+          if [[ -x /usr/lib/llvm-18/bin/ld.lld ]]; then
+            echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
+            echo "RUSTFLAGS=-C link-arg=-fuse-ld=lld" >> "$GITHUB_ENV"
+          fi
       - name: Format
         working-directory: core
         run: cargo fmt --all --check
@@ -53,16 +60,21 @@ jobs:
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
-      CARGO_PROFILE_TEST_OPT_LEVEL: "1"
+      CARGO_PROFILE_TEST_OPT_LEVEL: "2"
+      CARGO_PROFILE_TEST_CODEGEN_UNITS: "64"
     steps:
       - uses: actions/checkout@v7
-      - name: Toolchain
-        working-directory: core
-        run: rustup show
+      - uses: ./.github/actions/setup-rust
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: core
-          key: core-subsets-linux-opt2
+          shared-key: core-subsets-linux
+      - name: Configure fast linker
+        run: |
+          if [[ -x /usr/lib/llvm-18/bin/ld.lld ]]; then
+            echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
+            echo "RUSTFLAGS=-C link-arg=-fuse-ld=lld" >> "$GITHUB_ENV"
+          fi
       - name: Check (engine without UniFFI)
         working-directory: core
         run: cargo check -p mfcore --all-targets --no-default-features --features engine
@@ -76,18 +88,23 @@ jobs:
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_WASM_DEV_OPT_LEVEL: "1"
+      # wasm32-unknown-unknown already uses panic=abort natively; matching Cargo's test
+      # profile setting lets `cargo test --profile wasm-dev` and `build.sh --dev` share
+      # one compilation of mfcore and mfcore-wasm instead of compiling twice.
+      CARGO_PROFILE_WASM_DEV_PANIC: "unwind"
       # SQLite (store) is C: it needs a clang that targets wasm32 and llvm-ar.
       CC_wasm32_unknown_unknown: /usr/lib/llvm-18/bin/clang
       AR_wasm32_unknown_unknown: /usr/lib/llvm-18/bin/llvm-ar
     steps:
       - uses: actions/checkout@v7
-      - name: Toolchain
-        working-directory: core
-        run: rustup show
+      - uses: ./.github/actions/setup-rust
+        with:
+          components: "clippy"
+          targets: "wasm32-unknown-unknown"
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: core
-          key: wasm-v3
+          shared-key: wasm-v4
       - name: LLVM, wasm-bindgen-cli and RUSTFLAGS
         run: |
           echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
@@ -195,6 +212,14 @@ jobs:
       ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/29.0.14206865
     steps:
       - uses: actions/checkout@v7
+      - name: Cache compiled Android core
+        id: android-core-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            android/core/src/main/jniLibs
+            android/core/src/main/kotlin/app/musicfetch/core/mfcore.kt
+          key: android-core-v1-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**', 'core/vendor/**', 'scripts/build-core-android.sh', 'scripts/lib/rust-env.sh') }}
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -203,32 +228,22 @@ jobs:
         id: python
         with:
           python-version: "3.13"
-      - name: Toolchain
-        working-directory: core
-        run: rustup show
+      - uses: ./.github/actions/setup-rust
+        if: steps.android-core-cache.outputs.cache-hit != 'true'
+        with:
+          targets: "aarch64-linux-android x86_64-linux-android"
       - uses: Swatinem/rust-cache@v2
+        if: steps.android-core-cache.outputs.cache-hit != 'true'
         with:
           workspaces: core
-          key: android-${{ github.event_name == 'pull_request' && 'pr-o0' || 'release' }}
-      - name: cargo-ndk
-        run: |
-          mkdir -p "$HOME/.local/bin"
-          curl -sSfL -o /tmp/cargo-ndk.tgz \
-            https://github.com/bbqsrc/cargo-ndk/releases/download/v4.1.2/cargo-ndk-x86_64-unknown-linux-musl-v4.1.2.tgz
-          echo "dc148bebbfcd7d5355e9858530d5a69c20ce69cf3268c54b9f63c60cb4c9a966  /tmp/cargo-ndk.tgz" | sha256sum -c -
-          tar -xzf /tmp/cargo-ndk.tgz --strip-components=1 -C "$HOME/.local/bin" \
-            cargo-ndk-x86_64-unknown-linux-musl-v4.1.2/cargo-ndk
-          rm -f /tmp/cargo-ndk.tgz
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          key: android
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic
       - name: Build (unsigned release)
         env:
           MF_BUILD_PYTHON: ${{ steps.python.outputs.python-path }}
-          CARGO_PROFILE_RELEASE_LTO: ${{ github.event_name == 'pull_request' && 'false' || 'thin' }}
-          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ github.event_name == 'pull_request' && '16' || '1' }}
-          CARGO_PROFILE_RELEASE_OPT_LEVEL: ${{ github.event_name == 'pull_request' && '0' || '3' }}
+          MF_SKIP_CORE_BUILD: ${{ steps.android-core-cache.outputs.cache-hit == 'true' && '1' || '0' }}
         run: scripts/build-android-app.sh --unsigned
       - uses: actions/upload-artifact@v7
         with:
@@ -246,7 +261,6 @@ jobs:
         with:
           fetch-depth: 0
       - name: Restore Apple source timestamps
-        if: github.event_name == 'pull_request'
         run: |
           python3 - <<'PY'
           import os, subprocess
@@ -269,13 +283,24 @@ jobs:
                   os.utime(path, (ts, ts))
           p.wait()
           PY
-      - name: Toolchain
-        working-directory: core
-        run: rustup show
+      - name: Cache compiled Apple core
+        id: apple-core-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            apple/MusicFetchCore/MfCoreFFI.xcframework
+            apple/MusicFetchCore/Sources/MusicFetchCore/MusicFetchCore.swift
+            apple/MusicFetchCore/rust-crates.json
+          key: apple-core-universal-v1-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**', 'core/vendor/**', 'scripts/build-core-apple.sh', 'scripts/lib/rust-env.sh') }}
+      - uses: ./.github/actions/setup-rust
+        if: steps.apple-core-cache.outputs.cache-hit != 'true'
+        with:
+          targets: "aarch64-apple-darwin x86_64-apple-darwin"
       - uses: Swatinem/rust-cache@v2
+        if: steps.apple-core-cache.outputs.cache-hit != 'true'
         with:
           workspaces: core
-          key: apple-${{ github.event_name == 'pull_request' && 'pr-o0' || 'release' }}
+          shared-key: apple-macos
       - uses: actions/cache@v6
         with:
           path: |
@@ -284,17 +309,14 @@ jobs:
           key: macos-runtime-${{ runner.os }}-${{ hashFiles('scripts/fetch-macos-runtime.sh') }}
           restore-keys: macos-runtime-${{ runner.os }}-
       - uses: actions/cache@v6
-        if: github.event_name == 'pull_request'
         with:
           path: |
             apple/build/DerivedData/Build/Intermediates.noindex
-            apple/build/DerivedData/Build/Products
+            apple/build/DerivedData/Build/Products/Release
             apple/build/SourcePackages
             apple/MusicFetch.xcodeproj
-            apple/MusicFetchCore/Sources/MusicFetchCore/MusicFetchCore.swift
-            apple/MusicFetchCore/MfCoreFFI.xcframework/macos-arm64_x86_64/Headers
-          key: macos-derived-v3-${{ runner.os }}-${{ hashFiles('apple/**/*.swift', 'apple/project.yml', 'core/crates/mfcore/src/**/*.rs') }}
-          restore-keys: macos-derived-v3-${{ runner.os }}-
+          key: macos-swift-release-v1-${{ runner.os }}-xcode26.3-${{ hashFiles('apple/**/*.swift', 'apple/project.yml', 'apple/MusicFetchCore/Package.swift') }}
+          restore-keys: macos-swift-release-v1-${{ runner.os }}-xcode26.3-
       - name: XcodeGen
         run: |
           xcodebuild -version
@@ -309,15 +331,13 @@ jobs:
       - name: Build
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          CARGO_PROFILE_RELEASE_LTO: ${{ github.event_name == 'pull_request' && 'false' || 'thin' }}
-          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ github.event_name == 'pull_request' && '16' || '1' }}
-          CARGO_PROFILE_RELEASE_OPT_LEVEL: ${{ github.event_name == 'pull_request' && '0' || '3' }}
+          MF_SKIP_CORE_BUILD: ${{ steps.apple-core-cache.outputs.cache-hit == 'true' && '1' || '0' }}
+          MF_CORE_FAST_LINK: ${{ github.event_name == 'pull_request' && '1' || '0' }}
         run: |
-          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
-            scripts/build-macos-app.sh --fast
-          else
-            scripts/build-macos-app.sh
-          fi
+          scripts/build-macos-app.sh
+          # Keep the Swift intermediates cache lean (dist/Music Fetch.app holds the packaged bundle).
+          rm -rf "apple/build/DerivedData/Build/Products/Release/Music Fetch.app" \
+            apple/build/DerivedData/Build/Products/Release/*.dSYM
       - name: Verify signature
         run: |
           codesign --verify --deep --strict "dist/Music Fetch.app"
@@ -399,8 +419,28 @@ jobs:
         run: npm run build:e2e:firefox
       - name: End to end (Firefox runtime on Xvfb)
         run: |
+          set -euo pipefail
+          # Run the 80 s idle keepalive test in parallel with the other 5 Firefox runtime tests.
           xvfb-run -a --server-args="-screen 0 1600x1000x24" \
-            env MF_RUNTIME_E2E=1 npx vitest run --config vitest.e2e.config.ts tests/e2e/runtime-firefox.e2e.ts
+            env MF_RUNTIME_E2E=1 npx vitest run --config vitest.e2e.config.ts \
+              tests/e2e/runtime-firefox.e2e.ts -t "keeps the event page alive" \
+              > /tmp/ff-keepalive.log 2>&1 &
+          pid_keepalive=$!
+
+          xvfb-run -a --server-args="-screen 0 1600x1000x24" \
+            env MF_RUNTIME_E2E=1 npx vitest run --config vitest.e2e.config.ts \
+              tests/e2e/runtime-firefox.e2e.ts -t "^(?!.*keeps the event page alive)" \
+              > /tmp/ff-main.log 2>&1 &
+          pid_main=$!
+
+          status=0
+          wait "$pid_main" || status=1
+          echo "== Firefox runtime (capture, mix, SoundCloud, mic, DNR)"
+          cat /tmp/ff-main.log
+          wait "$pid_keepalive" || status=1
+          echo "== Firefox runtime (80 s event-page keepalive)"
+          cat /tmp/ff-keepalive.log
+          exit "$status"
       - uses: actions/upload-artifact@v7
         if: always()
         with:

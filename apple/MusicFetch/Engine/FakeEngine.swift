@@ -50,7 +50,8 @@ nonisolated final class FakeEngine: MusicEngine {
     }
 
     private func pause(_ session: FakeSession, _ seconds: TimeInterval) {
-        session.sleep(fast ? seconds * 0.04 : seconds)
+        if fast { return }
+        session.sleep(seconds)
     }
 
     var acceptsTranscripts: Bool { true }
@@ -80,7 +81,26 @@ nonisolated final class FakeEngine: MusicEngine {
             }
             var tick = 0
             var t: UInt64 = 0
+            // In fast demo mode, burst deterministically to the scenario's target frame
+            // (matching the exact tick count reached on real-time demos), then hold calmly
+            // so e.g. `hum` never drifts past tick 120 into live answers.
+            let burstLimit: Int? =
+                if self.fast {
+                    switch self.scenario {
+                    case .listening, .hum: 60
+                    case .humAnswers: 121
+                    case .captureSilent: 31
+                    case .interactive where humming: 60
+                    default: nil
+                    }
+                } else {
+                    nil
+                }
             while !session.isDone {
+                if let burstLimit, tick >= burstLimit {
+                    session.sleep(0.2)
+                    continue
+                }
                 let wave = Float(0.5 + 0.35 * sin(Double(tick) / 7) + 0.1 * sin(Double(tick) / 2.3))
                 session.emit(.level(rms: self.scenario == .captureSilent ? 0 : wave, peak: min(wave + 0.2, 1)))
                 if humming, tick % 3 == 0 {
@@ -149,7 +169,14 @@ nonisolated final class FakeEngine: MusicEngine {
             while fraction < 1, !session.isDone {
                 session.emit(.phase(phase: .downloading, fraction: fraction))
                 fraction += self.scenario == .downloading ? 0.004 : 0.05
-                if self.scenario == .downloading, fraction > 0.38 { fraction = 0.38 }
+                if self.scenario == .downloading, fraction >= 0.38 {
+                    fraction = 0.38
+                    if self.fast {
+                        session.emit(.phase(phase: .downloading, fraction: fraction))
+                        while !session.isDone { session.sleep(0.2) }
+                        return
+                    }
+                }
                 self.pause(session, 0.1)
             }
             session.emit(.phase(phase: .recognizing, fraction: nil))

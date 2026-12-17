@@ -96,6 +96,7 @@ final class ListenModel {
     var isCapturing: Bool { stage == .listening }
     var isBusy: Bool { stage == .listening || stage == .matching || stage == .link }
     var isIdleStage: Bool { shown == nil && !isBusy }
+    var fastDemo: Bool { app.demo?.fast == true }
 
     /// The live answers sit in the recovery row's place while humming; actions win.
     var showsLiveAnswers: Bool {

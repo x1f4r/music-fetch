@@ -820,6 +820,10 @@ final class AppModel {
 
     private func scheduleFold(force: Bool) {
         foldTask?.cancel()
+        if demo?.fast == true {
+            fold(force: force)
+            return
+        }
         foldTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(150))
             guard !Task.isCancelled else { return }
@@ -842,6 +846,7 @@ final class AppModel {
 
     /// The spring for `role`, or a 150 ms crossfade with Reduce Motion.
     func motion(_ role: Motion) -> Animation {
+        if demo?.fast == true { return .linear(duration: 0) }
         if reduceMotion { return .easeInOut(duration: 0.15) }
         return Self.spring(role)
     }
