@@ -218,6 +218,8 @@ nonisolated struct DemoState: Sendable {
             if name == "settings-storage" {
                 await Self.waitUntil(timeout: .seconds(5)) { app.settings.storage != nil }
             }
+            CATransaction.flush()
+            try? await Task.sleep(for: .milliseconds(32))
         }
         if !isTest {
             await waitForStateCondition(app, mainWindow: mainWindow)
@@ -379,22 +381,50 @@ nonisolated struct DemoState: Sendable {
 @Observable
 final class DemoSessionHost {
     struct Request: Decodable, Sendable {
+        var cmd: String?
         var seq: Int
-        var state: String
-        var width: Int
-        var height: Int
-        var dark: Bool
-        var inspector: Bool
+        var state: String?
+        var variant: String?
+        var width: Int?
+        var height: Int?
+        var dark: Bool?
+        var inspector: Bool?
+        var checkGeometry: Bool?
+        var listenExpected: Bool?
+        var fileName: String?
+        var pngBase64: String?
+    }
+
+    struct RectPayload: Encodable, Sendable {
+        var x: Double
+        var y: Double
+        var width: Double
+        var height: Double
+        var screenWidth: Double
+        var screenHeight: Double
     }
 
     struct Ready: Encodable, Sendable {
         var seq: Int
         var isSettings: Bool
         var timedOut: Bool
+        var windowFrame: RectPayload?
+        var violations: [String]?
+        var geometryBase64: String?
     }
 
     nonisolated static let token: String? = {
         let value = UserDefaults.standard.string(forKey: "MFDemoToken")
+        return (value?.isEmpty == false) ? value : nil
+    }()
+
+    nonisolated static let shotsOutDir: URL? = {
+        let value = UserDefaults.standard.string(forKey: "MFShotsOut")
+        return (value?.isEmpty == false) ? URL(fileURLWithPath: value!) : nil
+    }()
+
+    nonisolated static let shotsLabel: String? = {
+        let value = UserDefaults.standard.string(forKey: "MFShotsLabel")
         return (value?.isEmpty == false) ? value : nil
     }()
 
@@ -419,6 +449,12 @@ final class DemoSessionHost {
     private init(token: String) {
         self.token = token
         self.portFile = URL(fileURLWithPath: "/tmp/mf-demo-port-\(token)")
+        if let outDir = Self.shotsOutDir {
+            try? FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+            if let label = Self.shotsLabel {
+                try? Data((label + "\n").utf8).write(to: outDir.appending(path: "label.txt"), options: .atomic)
+            }
+        }
         var initial = DemoState(name: "idle")
         initial.reduceMotion = true
         initial.fast = true
@@ -497,7 +533,7 @@ final class DemoSessionHost {
 
     nonisolated private func handleClient(fd: Int32) {
         var buffer = Data()
-        var chunk = [UInt8](repeating: 0, count: 4096)
+        var chunk = [UInt8](repeating: 0, count: 65536)
         while true {
             let n = read(fd, &chunk, chunk.count)
             if n <= 0 { break }
@@ -510,7 +546,17 @@ final class DemoSessionHost {
                 let replyBox = Mutex(Data())
                 Task { @MainActor in
                     if let request = try? JSONDecoder().decode(Request.self, from: line) {
-                        let ready = await self.handle(request)
+                        let ready: Ready
+                        if request.cmd == "savePng" {
+                            if let outDir = Self.shotsOutDir, let name = request.fileName, let b64 = request.pngBase64,
+                                let png = Data(base64Encoded: b64)
+                            {
+                                try? png.write(to: outDir.appending(path: name), options: .atomic)
+                            }
+                            ready = Ready(seq: request.seq, isSettings: false, timedOut: false)
+                        } else {
+                            ready = await self.handle(request)
+                        }
                         if let encoded = try? JSONEncoder().encode(ready) {
                             replyBox.withLock { $0 = encoded + Data([0x0A]) }
                         }
@@ -533,6 +579,14 @@ final class DemoSessionHost {
     }
 
     private func handle(_ request: Request) async -> Ready {
+        let state = request.state ?? "idle"
+        let variantName = request.variant ?? "1180-light"
+        let width = request.width ?? 1180
+        let height = request.height ?? 760
+        let dark = request.dark ?? false
+        let inspector = request.inspector ?? true
+        let isSettings = state.hasPrefix("settings-")
+
         // 1. Cleanly tear down the previous state's sheets, alerts, running sessions and Settings window.
         let previous = app
         previous.prepareForTermination()
@@ -543,15 +597,28 @@ final class DemoSessionHost {
         previous.deleteConfirmation = nil
         previous.exportError = nil
 
+        // On macOS 15, destroying NavigationSplitView via .id(generation) while LibraryView's
+        // .searchable toolbar item is mounted crashes AppKit's NSToolbar teardown. Leave
+        // .library and flush one frame first so the search field unmounts cleanly.
+        if previous.route == .library {
+            previous.libraryPath = []
+            previous.library.selection = []
+            previous.route = .listen
+            CATransaction.flush()
+            try? await Task.sleep(for: .milliseconds(16))
+        }
+
         let mainWindow = DemoState.mainWindow()
-        for window in NSApp.windows where window !== mainWindow && window.styleMask.contains(.titled) && window.level == .normal {
-            window.orderOut(nil)
-            window.close()
+        if !isSettings {
+            for window in NSApp.windows where window !== mainWindow && window.styleMask.contains(.titled) && window.level == .normal {
+                window.orderOut(nil)
+                window.close()
+            }
         }
         if let mainWindow {
             await DemoState.waitUntil(timeout: .milliseconds(600)) {
                 mainWindow.attachedSheet == nil && mainWindow.sheets.isEmpty
-                    && DemoState.settingsWindow(excluding: mainWindow) == nil
+                    && (isSettings || DemoState.settingsWindow(excluding: mainWindow) == nil)
             }
             if let sheet = mainWindow.attachedSheet {
                 mainWindow.endSheet(sheet)
@@ -562,11 +629,11 @@ final class DemoSessionHost {
         }
 
         // 2. Apply appearance & window frame before mounting the fresh SwiftUI root.
-        let targetAppearance = NSAppearance(named: request.dark ? .darkAqua : .aqua)
+        let targetAppearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         NSApp.appearance = targetAppearance
         if let mainWindow {
             mainWindow.appearance = targetAppearance
-            mainWindow.setContentSize(NSSize(width: request.width, height: request.height))
+            mainWindow.setContentSize(NSSize(width: width, height: height))
             if let screen = mainWindow.screen ?? NSScreen.main {
                 mainWindow.setFrameTopLeftPoint(NSPoint(x: screen.visibleFrame.minX + 16, y: screen.visibleFrame.maxY - 16))
             }
@@ -575,12 +642,12 @@ final class DemoSessionHost {
         }
 
         // 3. Build a brand-new AppModel and remount RootView (.id(generation)) so zero state leaks.
-        var demo = DemoState(name: request.state)
-        demo.windowSize = CGSize(width: request.width, height: request.height)
-        demo.appearance = request.dark ? "dark" : "light"
+        var demo = DemoState(name: state)
+        demo.windowSize = CGSize(width: width, height: height)
+        demo.appearance = dark ? "dark" : "light"
         demo.reduceMotion = true
         demo.fast = true
-        demo.inspector = request.inspector
+        demo.inspector = inspector
 
         let next = AppModel(demo: demo)
         app = next
@@ -591,7 +658,52 @@ final class DemoSessionHost {
         CATransaction.flush()
         try? await Task.sleep(for: .milliseconds(16))
 
-        return Ready(seq: request.seq, isSettings: demo.settingsPane != nil, timedOut: !next.demoReady)
+        let captureWindow: NSWindow? = isSettings ? (DemoState.settingsWindow(excluding: mainWindow) ?? mainWindow) : mainWindow
+        if let captureWindow {
+            captureWindow.appearance = targetAppearance
+            captureWindow.orderFrontRegardless()
+            CATransaction.flush()
+        }
+
+        var framePayload: RectPayload?
+        if let captureWindow, let primaryScreen = NSScreen.screens.first ?? captureWindow.screen ?? NSScreen.main {
+            let f = captureWindow.frame
+            let s = primaryScreen.frame
+            framePayload = RectPayload(
+                x: f.minX - s.minX,
+                y: f.minY - s.minY,
+                width: f.width,
+                height: f.height,
+                screenWidth: s.width,
+                screenHeight: s.height
+            )
+        }
+
+        var violations: [String]?
+        var geometryBase64: String?
+        if request.checkGeometry == true, !isSettings, let mainWindow {
+            let (json, geomViolations) = ToolbarGeometry(window: mainWindow).checkForScreenshot(
+                state: state,
+                variant: variantName,
+                listenExpected: request.listenExpected ?? true,
+                inspectorShown: next.isInspectorPresented
+            )
+            violations = geomViolations
+            if let outDir = Self.shotsOutDir {
+                try? json.write(to: outDir.appending(path: "\(state)__\(variantName).json"), options: .atomic)
+            } else {
+                geometryBase64 = json.base64EncodedString()
+            }
+        }
+
+        return Ready(
+            seq: request.seq,
+            isSettings: isSettings,
+            timedOut: !next.demoReady,
+            windowFrame: framePayload,
+            violations: violations,
+            geometryBase64: geometryBase64
+        )
     }
 }
 #endif

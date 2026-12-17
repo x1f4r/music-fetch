@@ -117,30 +117,26 @@ jobs:
             sleep 0.1
           done
           system_profiler SPDisplaysDataType | grep -iE 'resolution|ui looks' || true
-      - name: Unit tests
-        if: matrix.os == 'macos-26'
+      - name: Unit tests and screenshots
         run: |
-          xcodebuild test -project apple/MusicFetch.xcodeproj -scheme MusicFetch -configuration Debug \
+          scheme="MusicFetchUITests"
+          if [[ "${{ matrix.os }}" == "macos-26" ]]; then
+            scheme="MusicFetchAllTests"
+          fi
+          rm -rf build/shots
+          mkdir -p build/shots
+          printf '%s\n%s\n' "${{ github.workspace }}/build/shots" "${{ matrix.os }}" > /tmp/mf-shots-out.txt
+          trap 'rm -f /tmp/mf-shots-out.txt' EXIT
+          xcodebuild test -project apple/MusicFetch.xcodeproj -scheme "$scheme" -configuration Debug \
             -destination 'platform=macOS,arch=arm64' -derivedDataPath build/DerivedData \
-            -resultBundlePath build/unit.xcresult CODE_SIGN_IDENTITY=- \
-            COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf | tail -n 60
-          test "${PIPESTATUS[0]}" -eq 0
-      - name: Screenshots
-        run: |
-          xcodebuild test -project apple/MusicFetch.xcodeproj -scheme MusicFetchUITests -configuration Debug \
-            -destination 'platform=macOS,arch=arm64' -derivedDataPath build/DerivedData \
-            -resultBundlePath build/shots.xcresult CODE_SIGN_IDENTITY=- \
-            COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf \
+            CODE_SIGN_IDENTITY=- \
+            COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf SWIFT_EMIT_LOC_STRINGS=NO \
             | grep --line-buffered -E 'error:|failed|passed|Executed|Testing started|\*\*'
           test "${PIPESTATUS[0]}" -eq 0
-      - name: Collect
-        if: always()
-        run: |
-          if [ -d build/shots.xcresult ]; then
-            xcrun xcresulttool export attachments --path build/shots.xcresult --output-path build/shots-raw
-            python3 scripts/screenshot-sheet.py collect --label "${{ matrix.os }}" build/shots-raw build/shots
-            python3 scripts/screenshot-sheet.py sheet --out build/sheet build/shots
-          fi
+          pngs="$(find build/shots -maxdepth 1 -name '*.png' | wc -l | tr -d ' ')"
+          jsons="$(find build/shots -maxdepth 1 -name '*.json' | wc -l | tr -d ' ')"
+          echo "Collected $pngs PNGs and $jsons geometry JSONs"
+          test "$pngs" -ge 86 && test "$jsons" -ge 62
       - uses: actions/upload-artifact@v7
         if: always()
         with:

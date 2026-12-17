@@ -1,3 +1,4 @@
+import AppKit
 import Darwin
 import XCTest
 
@@ -78,71 +79,78 @@ final class ScreenshotTests: XCTestCase {
                 return
             }
             // The Listen split button's method menu.
-            run("result", variant, in: session) { app, window in
-                guard let listen = self.toolbarListen(in: window) else {
-                    XCTFail("result \(variant.name): no toolbar Listen")
-                    return
-                }
-                let chevron = window.toolbars.firstMatch.descendants(matching: .any)
-                    .matching(NSPredicate(format: "label == %@", "Other Ways to Identify")).firstMatch
+            run("result", variant, in: session) { app, window, _ in
+                let toolbar = window.toolbars.firstMatch
+                let chevron = toolbar.menuButtons["chevron.down"].firstMatch
                 if chevron.exists {
                     chevron.click()
                 } else {
-                    listen.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).click()
+                    let namedChevron = toolbar.descendants(matching: .any)
+                        .matching(NSPredicate(format: "label == %@", "Other Ways to Identify")).firstMatch
+                    if namedChevron.exists {
+                        namedChevron.click()
+                    } else if let listen = self.toolbarListen(in: window) {
+                        listen.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).click()
+                    } else {
+                        XCTFail("result \(variant.name): no toolbar Listen")
+                        return
+                    }
                 }
                 let menuItem = app.menuItems["Identify Link…"].firstMatch
                 XCTAssertTrue(menuItem.waitForExistence(timeout: 3), "listen-menu \(variant.name): method menu did not open")
-                self.attachScreen("listen-menu", variant)
+                self.saveScreen("listen-menu", variant, in: session)
                 app.typeKey(.escape, modifierFlags: [])
                 _ = self.waitUntil(timeout: 2) { !menuItem.exists }
             }
             // Back from a result to the stage.
-            run("result", variant, in: session) { _, window in
-                let back = self.element("mf.backToStage", in: window)
+            run("result", variant, in: session) { _, window, frame in
+                let back = window.toolbars.firstMatch.buttons["mf.backToStage"].firstMatch
                 XCTAssertTrue(back.waitForExistence(timeout: 3), "result \(variant.name): no back button")
                 back.click()
-                XCTAssertTrue(self.element("mf.listenButton", in: window).waitForExistence(timeout: 3),
+                let listenBtn = window.buttons["mf.listenButton"].firstMatch
+                XCTAssertTrue(listenBtn.waitForExistence(timeout: 3),
                               "result \(variant.name): back did not show the stage")
                 XCTAssertTrue(self.waitUntil(timeout: 3) { !back.exists },
                               "result \(variant.name): back button stayed visible")
-                self.attachWindow(window, "result-back", variant)
+                self.saveWindow(frame, fallback: window, "result-back", variant, in: session)
             }
             // The sidebar's Listen row returns to the stage too.
-            run("result", variant, in: session) { _, window in
-                let back = self.element("mf.backToStage", in: window)
-                let row = self.element("mf.sidebar.listen", in: window)
-                XCTAssertTrue(row.exists, "result \(variant.name): no Listen row in the sidebar")
-                if row.exists { row.click() }
-                XCTAssertTrue(self.element("mf.listenButton", in: window).waitForExistence(timeout: 3),
+            run("result", variant, in: session) { _, window, frame in
+                let back = window.toolbars.firstMatch.buttons["mf.backToStage"].firstMatch
+                let row = window.outlines.firstMatch.descendants(matching: .any).matching(identifier: "mf.sidebar.listen").firstMatch
+                let target = row.exists ? row : self.element("mf.sidebar.listen", in: window)
+                XCTAssertTrue(target.exists, "result \(variant.name): no Listen row in the sidebar")
+                if target.exists { target.click() }
+                XCTAssertTrue(window.buttons["mf.listenButton"].firstMatch.waitForExistence(timeout: 3),
                               "result \(variant.name): the sidebar's Listen row did not show the stage")
                 XCTAssertTrue(self.waitUntil(timeout: 3) { !back.exists },
                               "result \(variant.name): back button stayed visible after sidebar Listen")
-                self.attachWindow(window, "result-sidebar-listen", variant)
+                self.saveWindow(frame, fallback: window, "result-sidebar-listen", variant, in: session)
             }
             // After no match, a source toggle switches the method without listening.
-            run("noMatch", variant, in: session) { _, window in
-                let hum = self.element("mf.source.hum", in: window)
-                let tryAgain = self.element("mf.action.tryAgain", in: window)
+            run("noMatch", variant, in: session) { _, window, frame in
+                let hum = window.buttons["mf.source.hum"].firstMatch
+                let tryAgain = window.buttons["mf.action.tryAgain"].firstMatch
                 XCTAssertTrue(hum.waitForExistence(timeout: 3), "noMatch \(variant.name): no Hum toggle")
                 hum.click()
                 XCTAssertTrue(self.waitUntil(timeout: 3) { !tryAgain.exists && (hum.isSelected || (hum.value as? Int) == 1) },
                               "noMatch \(variant.name): Hum toggle did not clear noMatch")
-                self.attachWindow(window, "noMatch-hum", variant)
+                self.saveWindow(frame, fallback: window, "noMatch-hum", variant, in: session)
             }
             // Clicking a live answer while humming stops and selects it in the final list.
-            run("hum-answers", variant, in: session) { _, window in
+            run("hum-answers", variant, in: session) { _, window, frame in
                 let answer = window.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Dancing Queen")).firstMatch
                 XCTAssertTrue(answer.waitForExistence(timeout: 5), "hum-answers \(variant.name): no live answer")
                 guard answer.exists else { return }
                 answer.click()
-                XCTAssertTrue(self.element("mf.humAgain", in: window).waitForExistence(timeout: 6),
+                XCTAssertTrue(window.buttons["mf.humAgain"].firstMatch.waitForExistence(timeout: 6),
                               "hum-answers \(variant.name): the final list did not appear")
                 _ = self.waitUntil(timeout: 3) { !answer.exists }
-                self.attachWindow(window, "hum-answers-chosen", variant)
+                self.saveWindow(frame, fallback: window, "hum-answers-chosen", variant, in: session)
             }
             // "Not Now" on the speech explanation hums without words.
-            run("speechPrePrompt", variant, in: session) { _, window in
-                let notNow = self.element("mf.action.skipSpeech", in: window)
+            run("speechPrePrompt", variant, in: session) { _, window, frame in
+                let notNow = window.buttons["mf.action.skipSpeech"].firstMatch
                 XCTAssertTrue(notNow.waitForExistence(timeout: 3), "speechPrePrompt \(variant.name): no Not Now")
                 guard notNow.exists else { return }
                 notNow.click()
@@ -151,25 +159,44 @@ final class ScreenshotTests: XCTestCase {
                               "speechPrePrompt \(variant.name): humming did not start after Not Now")
                 XCTAssertTrue(self.waitUntil(timeout: 3) { !notNow.exists },
                               "speechPrePrompt \(variant.name): Not Now remained visible")
-                self.attachWindow(window, "speechPrePrompt-notNow", variant)
+                self.saveWindow(frame, fallback: window, "speechPrePrompt-notNow", variant, in: session)
             }
             // ⌘⇧P pins the whole selection. (Synthetic hover and right clicks don't reach
             // list rows on the runners, so row hover and context menus aren't shot.)
-            run("library-selection", variant, in: session) { app, window in
-                let pin = self.element("mf.pin", in: window)
+            run("library-selection", variant, in: session) { app, window, frame in
+                let pin = window.toolbars.firstMatch.buttons["mf.pin"].firstMatch
                 app.typeKey("p", modifierFlags: [.command, .shift])
                 XCTAssertTrue(self.waitUntil(timeout: 3) { pin.exists && pin.label == "Unpin" },
                               "library-selection \(variant.name): ⌘⇧P did not pin selection")
-                self.attachWindow(window, "library-selection-pinned", variant)
+                self.saveWindow(frame, fallback: window, "library-selection-pinned", variant, in: session)
             }
         }
     }
 
     // MARK: - Running states
 
+    private struct RectPayload: Decodable {
+        var x: Double
+        var y: Double
+        var width: Double
+        var height: Double
+        var screenWidth: Double
+        var screenHeight: Double
+    }
+
+    private struct ReadyResponse: Decodable {
+        var seq: Int
+        var isSettings: Bool
+        var timedOut: Bool?
+        var windowFrame: RectPayload?
+        var violations: [String]?
+        var geometryBase64: String?
+    }
+
     private final class DemoSessionClient {
         let token: String
         let portFile: URL
+        let directOutput: Bool
         let app: XCUIApplication
         private var seq = 0
         private var launched = false
@@ -177,27 +204,39 @@ final class ScreenshotTests: XCTestCase {
         private var recvBuffer = Data()
         private(set) var consecutiveTimeouts = 0
 
-        private struct ReadyResponse: Decodable {
-            var seq: Int
-            var isSettings: Bool
-            var timedOut: Bool?
-        }
-
         init() {
             token = UUID().uuidString
             portFile = URL(fileURLWithPath: "/tmp/mf-demo-port-\(token)")
+            let env = ProcessInfo.processInfo.environment
+            var outDir = env["MF_SHOTS_OUT"]
+            var label = env["MF_SHOTS_LABEL"]
+            if (outDir ?? "").isEmpty,
+                let cfg = try? String(contentsOfFile: "/tmp/mf-shots-out.txt", encoding: .utf8)
+            {
+                let lines = cfg.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+                if let first = lines.first, !first.isEmpty { outDir = first }
+                if lines.count > 1, !lines[1].isEmpty { label = lines[1] }
+            }
+            directOutput = (outDir?.isEmpty == false)
             app = XCUIApplication()
-            app.launchArguments = [
+            var args = [
                 "-MFDemoToken", token,
                 "-MFReduceMotion", "YES",
                 "-MFDemoFast", "YES",
                 "-ApplePersistenceIgnoreState", "YES",
             ]
+            if let outDir, !outDir.isEmpty {
+                args += ["-MFShotsOut", outDir]
+            }
+            if let label, !label.isEmpty {
+                args += ["-MFShotsLabel", label]
+            }
+            app.launchArguments = args
         }
 
         func ensureConnected() -> Bool {
             if sockFD >= 0 { return true }
-            if !launched {
+            if !launched || (app.state != .runningForeground && app.state != .runningBackground) {
                 app.launch()
                 launched = true
             }
@@ -243,18 +282,9 @@ final class ScreenshotTests: XCTestCase {
             return true
         }
 
-        func switchTo(_ state: String, _ variant: Variant) -> Bool {
-            guard ensureConnected() else { return false }
-            seq += 1
-            let payload: [String: Any] = [
-                "seq": seq,
-                "state": state,
-                "width": variant.width,
-                "height": variant.height,
-                "dark": variant.dark,
-                "inspector": variant.inspector,
-            ]
-            guard var data = try? JSONSerialization.data(withJSONObject: payload) else { return false }
+        private func sendCommand(_ payload: [String: Any]) -> ReadyResponse? {
+            guard ensureConnected() else { return nil }
+            guard var data = try? JSONSerialization.data(withJSONObject: payload) else { return nil }
             data.append(0x0A)
             let writeOK: Bool = data.withUnsafeBytes { raw in
                 guard let base = raw.baseAddress else { return false }
@@ -269,29 +299,59 @@ final class ScreenshotTests: XCTestCase {
             guard writeOK else {
                 resetSocket()
                 consecutiveTimeouts += 1
-                return false
+                return nil
             }
-            var chunk = [UInt8](repeating: 0, count: 1024)
+            var chunk = [UInt8](repeating: 0, count: 4096)
             while recvBuffer.firstIndex(of: 0x0A) == nil {
                 let n = Darwin.read(sockFD, &chunk, chunk.count)
                 if n <= 0 {
                     resetSocket()
                     consecutiveTimeouts += 1
-                    return false
+                    return nil
                 }
                 recvBuffer.append(contentsOf: chunk[0..<n])
             }
-            guard let newline = recvBuffer.firstIndex(of: 0x0A) else { return false }
+            guard let newline = recvBuffer.firstIndex(of: 0x0A) else { return nil }
             let line = recvBuffer.prefix(upTo: newline)
             recvBuffer.removeSubrange(...newline)
-            guard let response = try? JSONDecoder().decode(ReadyResponse.self, from: line),
-                response.seq == seq, response.timedOut != true
-            else {
+            guard let response = try? JSONDecoder().decode(ReadyResponse.self, from: line) else {
                 consecutiveTimeouts += 1
-                return false
+                return nil
+            }
+            return response
+        }
+
+        func switchTo(_ state: String, _ variant: Variant, checkGeometry: Bool, listenExpected: Bool) -> ReadyResponse? {
+            seq += 1
+            let payload: [String: Any] = [
+                "seq": seq,
+                "state": state,
+                "variant": variant.name,
+                "width": variant.width,
+                "height": variant.height,
+                "dark": variant.dark,
+                "inspector": variant.inspector,
+                "checkGeometry": checkGeometry,
+                "listenExpected": listenExpected,
+            ]
+            guard let response = sendCommand(payload), response.seq == seq, response.timedOut != true else {
+                consecutiveTimeouts += 1
+                return nil
             }
             consecutiveTimeouts = 0
-            return true
+            return response
+        }
+
+        func savePng(_ pngData: Data, fileName: String) {
+            guard directOutput else { return }
+            seq += 1
+            let payload: [String: Any] = [
+                "cmd": "savePng",
+                "seq": seq,
+                "fileName": fileName,
+                "pngBase64": pngData.base64EncodedString(),
+            ]
+            _ = sendCommand(payload)
         }
 
         private func resetSocket() {
@@ -317,195 +377,117 @@ final class ScreenshotTests: XCTestCase {
         return condition()
     }
 
-    private func run(_ state: String, _ variant: Variant, in session: DemoSessionClient, _ body: (XCUIApplication, XCUIElement) -> Void) {
-        guard session.switchTo(state, variant) else {
+    private func run(
+        _ state: String,
+        _ variant: Variant,
+        in session: DemoSessionClient,
+        _ body: (XCUIApplication, XCUIElement, RectPayload?) -> Void
+    ) {
+        guard let ready = session.switchTo(state, variant, checkGeometry: false, listenExpected: false) else {
             XCTFail("\(state) \(variant.name): the demo state never became ready")
             return
         }
-        guard let window = mainWindow(session.app, state: state) else { return }
-        body(session.app, window)
-    }
-
-    private func mainWindow(_ app: XCUIApplication, state: String) -> XCUIElement? {
-        let windows = app.windows
-        if !state.hasPrefix("settings-"), windows.count == 1 {
-            return windows.firstMatch
-        }
-        let window = windows.containing(.any, identifier: "MFDemoReady").firstMatch
-        if window.waitForExistence(timeout: 5) { return window }
-        let first = windows.firstMatch
-        return first.exists ? first : nil
-    }
-
-    private func capture(_ state: String, _ variant: Variant, in session: DemoSessionClient) {
-        guard session.switchTo(state, variant) else {
-            XCTFail("\(state) \(variant.name): the demo state never became ready")
-            return
-        }
-        let app = session.app
-        guard let main = mainWindow(app, state: state) else {
+        let window = session.app.windows.firstMatch
+        guard window.waitForExistence(timeout: 5) else {
             XCTFail("\(state) \(variant.name): no window")
             return
         }
-        var window = main
-        if state.hasPrefix("settings-") {
-            var foundSettings: XCUIElement?
-            _ = waitUntil(timeout: 5) {
-                foundSettings = app.windows.allElementsBoundByIndex.first(where: {
-                    !$0.descendants(matching: .any)["MFDemoReady"].exists
-                })
-                return foundSettings != nil
-            }
-            if let settings = foundSettings {
-                window = settings
-            }
-        }
-        attachWindow(window, state, variant)
-        if !state.hasPrefix("settings-") {
-            checkGeometry(main, state: state, variant: variant)
-        }
+        body(session.app, window, ready.windowFrame)
     }
 
-    // MARK: - Attachments
-
-    private func attachWindow(_ window: XCUIElement, _ state: String, _ variant: Variant) {
-        let shot = XCTAttachment(screenshot: window.screenshot())
-        shot.name = "shot__\(state)__\(variant.name)__"
-        shot.lifetime = .keepAlways
-        add(shot)
-    }
-
-    private func attachScreen(_ state: String, _ variant: Variant) {
-        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        shot.name = "shot__\(state)__\(variant.name)__"
-        shot.lifetime = .keepAlways
-        add(shot)
-    }
-
-    // MARK: - Geometry
-
-    /// The first element with `identifier` under `root` (SwiftUI may repeat an
-    /// identifier on a container's children).
-    private func element(_ identifier: String, in root: XCUIElement) -> XCUIElement {
-        root.descendants(matching: .any).matching(identifier: identifier).firstMatch
-    }
-
-    private func toolbarListen(in window: XCUIElement) -> XCUIElement? {
-        let listen = element("mf.listen", in: window.toolbars.firstMatch)
-        return listen.exists ? listen : nil
-    }
-
-    /// Toolbar controls must not cross a split divider (sidebar, inspector), share one
-    /// center line, and Listen must be there unless the idle stage hides it.
-    private func checkGeometry(_ window: XCUIElement, state: String, variant: Variant) {
-        var violations: [String] = []
-        let types: Set<XCUIElement.ElementType> = [
-            .button, .menuButton, .popUpButton, .textField, .searchField, .segmentedControl, .radioGroup, .checkBox,
-        ]
-        var items: [[String: Any]] = []
-        let windowFrame: CGRect
-        let dividers: [CGRect]
-        var listenFrame: CGRect?
-        var toggleFrame: CGRect?
-
-        if let snap = try? window.snapshot() {
-            windowFrame = snap.frame
-            var splitFrames: [CGRect] = []
-            var toolbarSnap: XCUIElementSnapshot?
-            func walkWindow(_ node: XCUIElementSnapshot) {
-                if node.elementType == .splitter, node.frame.height > node.frame.width {
-                    splitFrames.append(node.frame)
-                }
-                if toolbarSnap == nil, node.elementType == .toolbar {
-                    toolbarSnap = node
-                }
-                for child in node.children { walkWindow(child) }
-            }
-            walkWindow(snap)
-            dividers = splitFrames
-
-            if let toolbarSnap {
-                func walkToolbar(_ node: XCUIElementSnapshot) {
-                    if listenFrame == nil, node.identifier == "mf.listen" {
-                        listenFrame = node.frame
-                    }
-                    if toggleFrame == nil, node.identifier == "mf.inspectorToggle" {
-                        toggleFrame = node.frame
-                    }
-                    if types.contains(node.elementType) {
-                        let frame = node.frame
-                        if frame.width > 1, frame.height > 1 {
-                            let id = node.identifier
-                            let label = node.label
-                            items.append([
-                                "type": String(describing: node.elementType.rawValue), "id": id, "label": label,
-                                "x": frame.minX - windowFrame.minX, "y": frame.minY - windowFrame.minY,
-                                "w": frame.width, "h": frame.height,
-                            ])
-                            for divider in dividers {
-                                let x = divider.midX
-                                if frame.minX + 0.5 < x, x < frame.maxX - 0.5 {
-                                    violations.append("\(label.isEmpty ? id : label) crosses the divider at x=\(Int(x - windowFrame.minX))")
-                                }
-                            }
-                        }
-                    }
-                    for child in node.children { walkToolbar(child) }
-                }
-                for child in toolbarSnap.children { walkToolbar(child) }
-            }
-        } else {
-            let toolbar = window.toolbars.firstMatch
-            windowFrame = window.frame
-            dividers = window.splitters.allElementsBoundByIndex.map(\.frame).filter { $0.height > $0.width }
-            if toolbar.exists {
-                for type in types {
-                    for element in toolbar.descendants(matching: type).allElementsBoundByIndex where element.exists {
-                        let frame = element.frame
-                        guard frame.width > 1, frame.height > 1 else { continue }
-                        let id = element.identifier
-                        let label = element.label
-                        items.append([
-                            "type": String(describing: type.rawValue), "id": id, "label": label,
-                            "x": frame.minX - windowFrame.minX, "y": frame.minY - windowFrame.minY,
-                            "w": frame.width, "h": frame.height,
-                        ])
-                        for divider in dividers {
-                            let x = divider.midX
-                            if frame.minX + 0.5 < x, x < frame.maxX - 0.5 {
-                                violations.append("\(label.isEmpty ? id : label) crosses the divider at x=\(Int(x - windowFrame.minX))")
-                            }
-                        }
-                    }
-                }
-                if let listen = toolbarListen(in: window) { listenFrame = listen.frame }
-                let toggle = element("mf.inspectorToggle", in: toolbar)
-                if toggle.exists { toggleFrame = toggle.frame }
+    private func capture(_ state: String, _ variant: Variant, in session: DemoSessionClient) {
+        let checkGeom = !state.hasPrefix("settings-")
+        let listenExpected = !Self.statesWithoutToolbarListen.contains(state)
+        guard let ready = session.switchTo(state, variant, checkGeometry: checkGeom, listenExpected: listenExpected) else {
+            XCTFail("\(state) \(variant.name): the demo state never became ready")
+            return
+        }
+        saveWindow(ready.windowFrame, fallback: nil, state, variant, in: session)
+        if let violations = ready.violations {
+            for violation in violations {
+                XCTFail("\(state) \(variant.name): \(violation)")
             }
         }
-
-        if !Self.statesWithoutToolbarListen.contains(state) {
-            let listen = toolbarListen(in: window)
-            if listen == nil || listen?.isHittable == false {
-                violations.append("Listen is missing from the toolbar (overflow?)")
-            }
-        }
-        if let listenFrame, let toggleFrame, abs(listenFrame.midY - toggleFrame.midY) > 1 {
-            violations.append("Listen and the inspector toggle are not on one line")
-        }
-        let report: [String: Any] = [
-            "state": state, "variant": variant.name, "ok": violations.isEmpty, "violations": violations,
-            "window": ["w": windowFrame.width, "h": windowFrame.height],
-            "dividers": dividers.map { $0.midX - windowFrame.minX }, "items": items,
-        ]
-        if let data = try? JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]) {
+        if !session.directOutput, let b64 = ready.geometryBase64, let data = Data(base64Encoded: b64) {
             let attachment = XCTAttachment(data: data, uniformTypeIdentifier: "public.json")
             attachment.name = "geom__\(state)__\(variant.name)__"
             attachment.lifetime = .keepAlways
             add(attachment)
         }
-        for violation in violations {
-            XCTFail("\(state) \(variant.name): \(violation)")
+    }
+
+    // MARK: - Attachments
+
+    private func saveWindow(
+        _ frame: RectPayload?,
+        fallback: XCUIElement?,
+        _ state: String,
+        _ variant: Variant,
+        in session: DemoSessionClient
+    ) {
+        if let frame, let png = captureWindowPNG(frame: frame) {
+            if session.directOutput {
+                session.savePng(png, fileName: "\(state)__\(variant.name).png")
+            } else {
+                let attachment = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
+                attachment.name = "shot__\(state)__\(variant.name)__"
+                attachment.lifetime = .keepAlways
+                add(attachment)
+            }
+            return
         }
+        let target = fallback ?? session.app.windows.firstMatch
+        let shot = target.screenshot()
+        if session.directOutput {
+            session.savePng(shot.pngRepresentation, fileName: "\(state)__\(variant.name).png")
+        } else {
+            let attachment = XCTAttachment(screenshot: shot)
+            attachment.name = "shot__\(state)__\(variant.name)__"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+    }
+
+    private func saveScreen(_ state: String, _ variant: Variant, in session: DemoSessionClient) {
+        let shot = XCUIScreen.main.screenshot()
+        if session.directOutput {
+            session.savePng(shot.pngRepresentation, fileName: "\(state)__\(variant.name).png")
+        } else {
+            let attachment = XCTAttachment(screenshot: shot)
+            attachment.name = "shot__\(state)__\(variant.name)__"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+    }
+
+    private func captureWindowPNG(frame: RectPayload) -> Data? {
+        guard frame.screenWidth > 0, frame.screenHeight > 0, frame.width > 1, frame.height > 1 else { return nil }
+        let screenImage = XCUIScreen.main.screenshot().image
+        guard let cg = screenImage.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        let scaleX = CGFloat(cg.width) / CGFloat(frame.screenWidth)
+        let scaleY = CGFloat(cg.height) / CGFloat(frame.screenHeight)
+        let x = round(CGFloat(frame.x) * scaleX)
+        let y = round(CGFloat(frame.screenHeight - (frame.y + frame.height)) * scaleY)
+        let w = round(CGFloat(frame.width) * scaleX)
+        let h = round(CGFloat(frame.height) * scaleY)
+        let crop = CGRect(x: x, y: y, width: w, height: h)
+            .intersection(CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+        guard crop.width > 1, crop.height > 1, let cropped = cg.cropping(to: crop) else { return nil }
+        let rep = NSBitmapImageRep(cgImage: cropped)
+        return rep.representation(using: .png, properties: [:])
+    }
+
+    // MARK: - Helpers
+
+    private func element(_ identifier: String, in root: XCUIElement) -> XCUIElement {
+        root.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    private func toolbarListen(in window: XCUIElement) -> XCUIElement? {
+        let toolbar = window.toolbars.firstMatch
+        let button = toolbar.buttons["mf.listen"].firstMatch
+        if button.exists { return button }
+        let any = element("mf.listen", in: toolbar)
+        return any.exists ? any : nil
     }
 }

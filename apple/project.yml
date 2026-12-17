@@ -167,3 +167,15 @@ schemes:
       config: Debug
       targets:
         - MusicFetchUITests
+
+  MusicFetchAllTests:
+    build:
+      targets:
+        MusicFetch: all
+        MusicFetchTests: [test]
+        MusicFetchUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - MusicFetchTests
+        - MusicFetchUITests

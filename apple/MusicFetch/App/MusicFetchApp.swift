@@ -110,10 +110,11 @@ private struct DemoSettingsHostView: View {
     var session: DemoSessionHost
 
     var body: some View {
+        // Keep SettingsView's TabView identity stable across state switches so macOS
+        // preserves the Settings toolbar tab icons and resizes cleanly per pane.
         SettingsView()
             .environment(session.app)
             .environment(\.locale, session.app.locale)
-            .id(session.generation)
     }
 }
 #endif
