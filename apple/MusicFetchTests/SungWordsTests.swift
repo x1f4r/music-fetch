@@ -267,6 +267,23 @@ struct SungWordsTests {
         #expect(listen.source == .microphone)
     }
 
+    @Test func theExplanationReplacesARunningLink() async throws {
+        let (app, _) = await makeApp(speech: .needsPermission)
+        let listen = app.listen!
+        listen.analyze("https://www.youtube.com/watch?v=demo")
+        let link = try #require(listen.linkSession)
+        #expect(listen.stage == .link)
+        // From the Dock menu or a shortcut: the link goes on in the background.
+        listen.start(.hum)
+        #expect(listen.stage == .speechPrePrompt)
+        #expect(listen.linkSession == nil)
+        listen.perform(.skipSpeech)
+        link.apply(.finished(outcome: .completed(identified: 0, total: 0)))
+        #expect(listen.stage == .listening, "the link's end leaves the hum alone")
+        #expect(listen.shown == nil)
+        listen.cancel()
+    }
+
     @Test func noExplanationWhenNothingNeedsAsking() async {
         for status in [SpeechAccess.Status.ready, .denied, .unsupported, .needsModel] {
             let (app, _) = await makeApp(speech: status)

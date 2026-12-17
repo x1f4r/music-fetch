@@ -232,6 +232,7 @@ final class ListenModel {
         switch source {
         case .thisMac:
             if !UserDefaults.standard.bool(forKey: PreferenceKey.systemAudioExplained), !app.isDemo {
+                if stage == .link { detachLink() }
                 shown = nil
                 stage = .systemAudioPrePrompt
                 return
@@ -268,6 +269,8 @@ final class ListenModel {
     /// macOS will ask for it (macOS 15), else start.
     private func proceed(_ source: ListenSource) {
         if source == .hum, app.speech.asksBeforeHumming {
+            // The hum replaces a running link, which would otherwise take the stage back.
+            if stage == .link { detachLink() }
             shown = nil
             stage = .speechPrePrompt
             return
