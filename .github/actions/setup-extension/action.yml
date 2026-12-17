@@ -1,0 +1,57 @@
+name: Setup extension environment
+description: Install Node dependencies, cached Chrome for Testing and Firefox, and optional Xvfb + PulseAudio null sink.
+
+inputs:
+  display-audio:
+    description: Start Xvfb prerequisites and a PulseAudio null sink for headful e2e tests
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: "24.22.0"
+        cache: npm
+        cache-dependency-path: extension/package-lock.json
+    - name: Dependencies
+      shell: bash
+      working-directory: extension
+      run: npm ci
+    - name: Cache browsers
+      id: browsers-cache
+      uses: actions/cache@v6
+      with:
+        path: .browsers
+        key: browsers-chrome-${{ env.CHROME_VERSION }}-firefox-${{ env.FIREFOX_VERSION }}
+    - name: Browsers
+      shell: bash
+      working-directory: extension
+      run: |
+        # Chrome for Testing's sandbox needs unprivileged user namespaces on Ubuntu 24.04 (headless too).
+        sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+        if [[ "${{ steps.browsers-cache.outputs.cache-hit }}" != "true" ]]; then
+          npx @puppeteer/browsers install "chrome@$CHROME_VERSION" --path "$BROWSERS_DIR" >/dev/null
+          npx @puppeteer/browsers install "firefox@stable_$FIREFOX_VERSION" --path "$BROWSERS_DIR" >/dev/null
+        fi
+        echo "CHROMIUM_BIN=$BROWSERS_DIR/chrome/linux-$CHROME_VERSION/chrome-linux64/chrome" >> "$GITHUB_ENV"
+        echo "FIREFOX_BIN=$(find "$BROWSERS_DIR/firefox" -maxdepth 3 -type f -name firefox | head -1)" >> "$GITHUB_ENV"
+    - name: Display and audio
+      if: inputs.display-audio == 'true'
+      shell: bash
+      run: |
+        pkgs=()
+        command -v xvfb-run >/dev/null || pkgs+=(xvfb)
+        command -v pulseaudio >/dev/null || pkgs+=(pulseaudio)
+        if ((${#pkgs[@]} > 0)); then
+          if [[ -f /etc/apt/sources.list.d/ubuntu.sources ]]; then
+            sudo apt-get update -qq -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-
+          else
+            sudo apt-get update -qq
+          fi
+          sudo apt-get install -y -qq --no-install-recommends "${pkgs[@]}" >/dev/null
+        fi
+        pulseaudio --start --exit-idle-time=-1
+        pactl load-module module-null-sink sink_name=mf_ci >/dev/null
+        echo "PULSE_SINK=mf_ci" >> "$GITHUB_ENV"

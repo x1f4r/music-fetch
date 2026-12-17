@@ -2,12 +2,13 @@
 # Build "Music Fetch.app" as a universal app (Apple silicon and Intel, macOS 15 or
 # later), ad-hoc signed with a stable designated requirement, and zip it for release.
 #
-#   scripts/build-macos-app.sh [--install] [--offline]
+#   scripts/build-macos-app.sh [--install] [--offline] [--fast]
 #
 #   --install   also copy the app to /Applications (the previous copy is kept in
 #               apple/build/install-backup/ and restored if the install fails;
 #               MF_INSTALL_DIR overrides the destination)
 #   --offline   reuse the cached media runtime instead of checking for new releases
+#   --fast      skip Swift release optimization (-Onone, incremental) for faster PR CI
 #
 # Output:
 #   dist/Music Fetch.app
@@ -37,17 +38,19 @@ INSTALL_DIR="${MF_INSTALL_DIR:-/Applications/$APP_NAME.app}"
 INSTALL_BACKUP="$BUILD_DIR/install-backup/$APP_NAME.app"
 
 INSTALL_APP=0
+FAST_SWIFT=0
 RUNTIME_ARGS=()
 for arg in "$@"; do
   case "$arg" in
     --install) INSTALL_APP=1 ;;
     --offline) RUNTIME_ARGS+=(--offline) ;;
+    --fast) FAST_SWIFT=1 ;;
     -h | --help)
       awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"
       exit 0
       ;;
     *)
-      echo "usage: $0 [--install] [--offline]" >&2
+      echo "usage: $0 [--install] [--offline] [--fast]" >&2
       exit 2
       ;;
   esac
@@ -77,10 +80,14 @@ command -v xcodegen >/dev/null || die "xcodegen is required (brew install xcodeg
 
 # 3. Xcode project and Release build. ARCHS also applies to the package targets.
 log "Generating Xcode project"
-xcodegen generate --spec "$APPLE_DIR/project.yml" --quiet
+xcodegen generate --spec "$APPLE_DIR/project.yml" --use-cache --quiet
 
 log "Building $APP_NAME (Release)"
 XCODEBUILD_LOG="$BUILD_DIR/xcodebuild.log"
+swift_opt_args=()
+if ((FAST_SWIFT)); then
+  swift_opt_args=(SWIFT_OPTIMIZATION_LEVEL=-Onone SWIFT_COMPILATION_MODE=incremental)
+fi
 if ! xcodebuild build \
   -project "$APPLE_DIR/MusicFetch.xcodeproj" \
   -scheme MusicFetch \
@@ -93,6 +100,7 @@ if ! xcodebuild build \
   CODE_SIGN_IDENTITY=- \
   CODE_SIGN_STYLE=Manual \
   ENABLE_HARDENED_RUNTIME=NO \
+  ${swift_opt_args[@]+"${swift_opt_args[@]}"} \
   >"$XCODEBUILD_LOG" 2>&1; then
   grep -E 'error:|\*\* BUILD' "$XCODEBUILD_LOG" | tail -n 30 >&2 || true
   die "xcodebuild failed (full log: ${XCODEBUILD_LOG#"$ROOT_DIR"/})"
@@ -139,10 +147,11 @@ xattr -cr "$DIST_APP"
 # 5. Every Mach-O must be universal and run on the oldest supported macOS.
 log "Checking architectures"
 version_le() { [[ "$(printf '%s\n%s\n' "$1" "$2" | sort -t . -k 1,1n -k 2,2n -k 3,3n | head -n 1)" == "$1" ]]; }
-macho=0
-while IFS= read -r -d '' file; do
-  file -b "$file" | grep -q '^Mach-O' || continue
-  macho=$((macho + 1))
+macho_files=()
+while IFS= read -r file; do
+  [[ -n "$file" ]] && macho_files+=("$file")
+done < <(find "$DIST_APP" -type f -exec file -N -- {} + | awk -F': ' '$2 ~ /^Mach-O/ { print $1 }')
+for file in "${macho_files[@]}"; do
   archs="$(lipo -archs "$file")"
   for arch in "${ARCHS[@]}"; do
     [[ " $archs " == *" $arch "* ]] || die "${file#"$DIST_APP"/} lacks $arch ($archs)"
@@ -151,20 +160,23 @@ while IFS= read -r -d '' file; do
     version_le "$minos" "$MIN_MACOS" || die "${file#"$DIST_APP"/} requires macOS $minos"
   done < <(otool -l "$file" | awk '/LC_BUILD_VERSION/ { b = 1 } b && $1 == "minos" { print $2; b = 0 }
                                     /LC_VERSION_MIN_MACOSX/ { v = 1 } v && $1 == "version" { print $2; v = 0 }')
-done < <(find "$DIST_APP" -type f -print0)
-echo "    $macho Mach-O files, all ${ARCHS[*]}, macOS $MIN_MACOS or older"
+done
+echo "    ${#macho_files[@]} Mach-O files, all ${ARCHS[*]}, macOS $MIN_MACOS or older"
 
 # 6. Sign nested code first (python, lib-dynload, qjs), then the bundle.
 log "Signing"
-signed=0
-while IFS= read -r -d '' file; do
-  if file -b "$file" | grep -q '^Mach-O'; then
-    sign "$file"
-    signed=$((signed + 1))
-  fi
-done < <(find "$RUNTIME_DEST" -type f -print0)
-((signed > 0)) || die "no Mach-O files found in the runtime"
-echo "    $signed runtime binaries signed ad-hoc"
+runtime_machos=()
+for file in "${macho_files[@]}"; do
+  [[ "$file" == "$RUNTIME_DEST"/* ]] && runtime_machos+=("$file")
+done
+((${#runtime_machos[@]} > 0)) || die "no Mach-O files found in the runtime"
+printf '%s\0' "${runtime_machos[@]}" | xargs -0 -n 1 -P 4 bash -c '
+  output="$(codesign --force --sign - --timestamp=none "$1" 2>&1)" || {
+    printf "%s\n" "$output" >&2
+    exit 1
+  }
+' _ || die "codesign failed for a runtime binary"
+echo "    ${#runtime_machos[@]} runtime binaries signed ad-hoc"
 # A fixed designated requirement keeps the TCC identity stable across ad-hoc builds.
 sign --requirements "$REQUIREMENTS_FILE" "$DIST_APP"
 

@@ -133,7 +133,7 @@ final class AppModel {
 
     private func startEngine() async {
         if let demo {
-            engine = FakeEngine(scenario: demo.scenario)
+            engine = FakeEngine(scenario: demo.scenario, fast: demo.fast)
         } else {
             let credentials = settings.loadCredentials()
             do {

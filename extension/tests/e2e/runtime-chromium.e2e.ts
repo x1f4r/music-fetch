@@ -156,19 +156,20 @@ describe.skipIf(!RUNTIME_E2E || !existsSync(CHROMIUM) || !existsSync(E2E_OUTPUT.
     await app.close();
     await popup.close();
     // Nothing is connected now; the offscreen host keeps capturing and identifying.
-    await sleep(15_000);
+    await sleep(7_000);
     app = await browser.newPage();
     await app.goto(`chrome-extension://${id}/app.html#/library`);
     await trackEvents(app);
-    const [newest] = await rpc<{ id: string; title: string; status: string }[]>(app, 'mf-engine', 'library', [{ kinds: [], search: null, pinned_only: false, limit: 1, offset: 0 }]);
-    expect(newest).toMatchObject({ title: 'Charlie Signal', status: 'Matched' });
+    const [latest] = await rpc<{ id: string; title: string; status: string }[]>(app, 'mf-engine', 'library', [{ kinds: [], search: null, pinned_only: false, limit: 1, offset: 0 }]);
+    const result = latest?.status === 'Running' ? await waitForSession(app, latest.id, (s) => s !== 'Running', 30_000) : latest;
+    expect(result).toMatchObject({ title: 'Charlie Signal', status: 'Matched' });
     // What the background posted (e2e builds record it): CI runners have no notification
     // daemon, so the browser's own list (notifications.getAll) may already be empty there.
     const posted = await app.evaluate(async () => {
       const stored = await (globalThis as unknown as { chrome: { storage: { session: { get(k: string): Promise<Record<string, unknown>> } } } }).chrome.storage.session.get('mfE2eNotifications');
       return ((stored.mfE2eNotifications as { id: string }[] | undefined) ?? []).map((n) => n.id);
     });
-    expect(posted).toContain(`mf-${newest!.id}`);
+    expect(posted).toContain(`mf-${latest!.id}`);
     await page.close();
   });
 

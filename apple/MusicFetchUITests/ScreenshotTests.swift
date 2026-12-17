@@ -77,7 +77,7 @@ final class ScreenshotTests: XCTestCase {
                 } else {
                     listen.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).click()
                 }
-                sleep(1)
+                usleep(400_000)
                 self.attachScreen("listen-menu", variant)
                 app.typeKey(.escape, modifierFlags: [])
             }
@@ -88,7 +88,7 @@ final class ScreenshotTests: XCTestCase {
                 back.click()
                 XCTAssertTrue(self.element("mf.listenButton", in: window).waitForExistence(timeout: 3),
                               "result \(variant.name): back did not show the stage")
-                sleep(1)
+                usleep(300_000)
                 self.attachWindow(window, "result-back", variant)
             }
             // The sidebar's Listen row returns to the stage too.
@@ -98,7 +98,7 @@ final class ScreenshotTests: XCTestCase {
                 if row.exists { row.click() }
                 XCTAssertTrue(self.element("mf.listenButton", in: window).waitForExistence(timeout: 3),
                               "result \(variant.name): the sidebar's Listen row did not show the stage")
-                sleep(1)
+                usleep(300_000)
                 self.attachWindow(window, "result-sidebar-listen", variant)
             }
             // After no match, a source toggle switches the method without listening.
@@ -106,7 +106,7 @@ final class ScreenshotTests: XCTestCase {
                 let hum = self.element("mf.source.hum", in: window)
                 XCTAssertTrue(hum.waitForExistence(timeout: 3), "noMatch \(variant.name): no Hum toggle")
                 hum.click()
-                sleep(1)
+                usleep(300_000)
                 self.attachWindow(window, "noMatch-hum", variant)
             }
             // Clicking a live answer while humming stops and selects it in the final list.
@@ -117,7 +117,7 @@ final class ScreenshotTests: XCTestCase {
                 answer.click()
                 XCTAssertTrue(self.element("mf.humAgain", in: window).waitForExistence(timeout: 6),
                               "hum-answers \(variant.name): the final list did not appear")
-                sleep(1)
+                usleep(300_000)
                 self.attachWindow(window, "hum-answers-chosen", variant)
             }
             // "Not Now" on the speech explanation hums without words.
@@ -126,14 +126,14 @@ final class ScreenshotTests: XCTestCase {
                 XCTAssertTrue(notNow.waitForExistence(timeout: 3), "speechPrePrompt \(variant.name): no Not Now")
                 guard notNow.exists else { return }
                 notNow.click()
-                sleep(2)
+                usleep(500_000)
                 self.attachWindow(window, "speechPrePrompt-notNow", variant)
             }
             // ⌘⇧P pins the whole selection. (Synthetic hover and right clicks don't reach
             // list rows on the runners, so row hover and context menus aren't shot.)
             run("library-selection", variant) { app, window in
                 app.typeKey("p", modifierFlags: [.command, .shift])
-                sleep(1)
+                usleep(300_000)
                 self.attachWindow(window, "library-selection-pinned", variant)
             }
         }
@@ -148,6 +148,7 @@ final class ScreenshotTests: XCTestCase {
             "-MFWindowSize", "\(variant.width)x\(variant.height)",
             "-MFAppearance", variant.dark ? "dark" : "light",
             "-MFReduceMotion", "YES",
+            "-MFDemoFast", "YES",
             "-MFInspector", variant.inspector ? "YES" : "NO",
             "-ApplePersistenceIgnoreState", "YES",
         ] + extra
@@ -182,7 +183,7 @@ final class ScreenshotTests: XCTestCase {
         }
         var window = main
         if state.hasPrefix("settings-") {
-            sleep(1)
+            usleep(400_000)
             if let settings = app.windows.allElementsBoundByIndex.first(where: { !$0.descendants(matching: .any)["MFDemoReady"].exists }) {
                 window = settings
             }

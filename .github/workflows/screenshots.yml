@@ -22,7 +22,9 @@ concurrency:
 jobs:
   core:
     name: Engine for screenshots
-    runs-on: macos-26
+    runs-on: macos-15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@v7
       - name: Toolchain
@@ -31,13 +33,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: core
-          key: screenshots
-      # The demo states run on the app's fake engine; a quicker optimized build is enough.
+          key: screenshots-arm64-debug
+      # The demo states and unit tests run on the app's fake engine on arm64 runners;
+      # a single-architecture debug core build is enough (universal release is checked in CI).
       - name: Build
         env:
-          CARGO_PROFILE_RELEASE_LTO: "false"
-          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
-        run: scripts/build-core-apple.sh
+          CARGO_PROFILE_DEV_DEBUG: "0"
+        run: scripts/build-core-apple.sh --debug --archs arm64
       - uses: actions/upload-artifact@v7
         with:
           name: screenshots-core
@@ -72,16 +74,18 @@ jobs:
           xcodebuild -version
           sw_vers
           system_profiler SPDisplaysDataType | grep -E 'Resolution|Retina' || true
-      - name: XcodeGen
+      - name: XcodeGen and displayplacer
         run: |
-          brew install xcodegen
+          pkgs=()
+          command -v xcodegen >/dev/null || pkgs+=(xcodegen)
+          command -v displayplacer >/dev/null || pkgs+=(displayplacer)
+          ((${#pkgs[@]} > 0)) && brew install "${pkgs[@]}" || true
           xcodegen generate --spec apple/project.yml --quiet
       - name: Allow UI automation
         run: sudo automationmodetool enable-automationmode-without-authentication || true
       # The runners start at 1024 x 768; the windows need 1440 x 760 and no Dock over them.
       - name: Display
         run: |
-          brew install displayplacer >/dev/null 2>&1 || true
           displayplacer list > display.txt 2>&1 || true
           python3 - <<'PY'
           import re, subprocess

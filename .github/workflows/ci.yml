@@ -12,10 +12,22 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # Pinned browser versions for extension checks and e2e tests.
+  CHROME_VERSION: "155.0.8059.84"
+  FIREFOX_VERSION: "158.0"
+  BROWSERS_DIR: ${{ github.workspace }}/.browsers
+
 jobs:
   core:
     name: Engine (Rust)
-    runs-on: macos-26
+    runs-on: ubuntu-24.04
+    env:
+      # Optimize workspace crates in tests (DSP/melody/fingerprint suites run ~35x faster)
+      # and skip DWARF debuginfo in CI builds so compile, link and cache stay fast.
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_PROFILE_TEST_OPT_LEVEL: "1"
     steps:
       - uses: actions/checkout@v7
       - name: Toolchain
@@ -24,20 +36,24 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: core
-          key: core
+          key: core-linux-opt2
       - name: Format
         working-directory: core
         run: cargo fmt --all --check
       - name: Clippy
         working-directory: core
         run: cargo clippy --workspace --all-targets -- -D warnings
-      - name: Tests
+      - name: Tests (workspace)
         working-directory: core
         run: cargo test --workspace
 
-  wasm:
-    name: Engine (wasm32 and feature subsets)
+  core-subsets:
+    name: Engine (Rust feature subsets)
     runs-on: ubuntu-24.04
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_PROFILE_TEST_OPT_LEVEL: "1"
     steps:
       - uses: actions/checkout@v7
       - name: Toolchain
@@ -46,22 +62,49 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: core
-          key: wasm
-      - name: Check (wasm32, net)
-        working-directory: core
-        run: cargo check -p mfcore --target wasm32-unknown-unknown --no-default-features --features net
-      - name: Clippy (wasm32, net; std clocks banned)
-        working-directory: core
-        run: cargo clippy -p mfcore --target wasm32-unknown-unknown --no-default-features --features net -- -D warnings
-      - name: Tests (pure core, no default features)
-        working-directory: core
-        run: cargo test -p mfcore --no-default-features
+          key: core-subsets-linux-opt2
       - name: Check (engine without UniFFI)
         working-directory: core
         run: cargo check -p mfcore --all-targets --no-default-features --features engine
+      - name: Tests (pure core, no default features)
+        working-directory: core
+        run: cargo test -p mfcore --no-default-features
+
+  wasm:
+    name: Engine (wasm32)
+    runs-on: ubuntu-24.04
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_WASM_DEV_OPT_LEVEL: "1"
       # SQLite (store) is C: it needs a clang that targets wasm32 and llvm-ar.
-      - name: LLVM for wasm32
-        run: echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
+      CC_wasm32_unknown_unknown: /usr/lib/llvm-18/bin/clang
+      AR_wasm32_unknown_unknown: /usr/lib/llvm-18/bin/llvm-ar
+    steps:
+      - uses: actions/checkout@v7
+      - name: Toolchain
+        working-directory: core
+        run: rustup show
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+          key: wasm-v3
+      - name: LLVM, wasm-bindgen-cli and RUSTFLAGS
+        run: |
+          echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
+          mkdir -p "$HOME/.local/bin"
+          curl -sSfL -o /tmp/wasm-bindgen.tar.gz \
+            https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.129/wasm-bindgen-0.2.129-x86_64-unknown-linux-musl.tar.gz
+          echo "82d12bb940e2d4e72e0d5605387fc1b8ca179044e012b620f0ce4e7440e8320e  /tmp/wasm-bindgen.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/wasm-bindgen.tar.gz --strip-components=1 -C "$HOME/.local/bin" \
+            wasm-bindgen-0.2.129-x86_64-unknown-linux-musl/wasm-bindgen \
+            wasm-bindgen-0.2.129-x86_64-unknown-linux-musl/wasm-bindgen-test-runner
+          rm -f /tmp/wasm-bindgen.tar.gz
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          # Share one RUSTFLAGS across wasm32 clippy, tests and build.sh so mfcore compiles once.
+          echo "RUSTFLAGS=-C target-feature=+simd128 --remap-path-prefix=$GITHUB_WORKSPACE=/src --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo --remap-path-prefix=${RUSTUP_HOME:-$HOME/.rustup}=/rustup" >> "$GITHUB_ENV"
+      - name: Clippy (wasm32, net; std clocks banned)
+        working-directory: core
+        run: cargo clippy -p mfcore --target wasm32-unknown-unknown --no-default-features --features net -- -D warnings
       - name: Clippy (wasm32, net, store, decode and the browser tests)
         working-directory: core
         run: >-
@@ -70,33 +113,80 @@ jobs:
       - name: Clippy (wasm32, the whole engine and its browser facade)
         working-directory: core
         run: cargo clippy -p mfcore-wasm --target wasm32-unknown-unknown --tests -- -D warnings
-      - name: wasm-bindgen test runner
-        run: cargo install wasm-bindgen-cli --version 0.2.129 --locked
-      - name: Tests (wasm32 in Node)
-        working-directory: core
-        env:
-          CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER: wasm-bindgen-test-runner
-        run: |
-          cargo test -p mfcore --target wasm32-unknown-unknown --no-default-features --features store,decode --test wasm_decode
-          cargo test -p mfcore-wasm --target wasm32-unknown-unknown --profile wasm-dev --test api
-      - name: Browser engine module and a live session in Node
+      - name: Build wasm32 tests and browser engine module
         working-directory: core
         run: |
+          # Use --features engine (net,store,decode) so wasm_decode, wasm_store, api and
+          # build.sh all share a single compilation of mfcore and its dependencies.
+          cargo test --no-run --message-format=json -p mfcore --target wasm32-unknown-unknown --profile wasm-dev \
+            --no-default-features --features engine --test wasm_decode --test wasm_store > /tmp/mfcore-wasm-tests.json
+          cargo test --no-run --message-format=json -p mfcore-wasm --target wasm32-unknown-unknown --profile wasm-dev \
+            --test api > /tmp/mfcore-wasm-api.json
+          DECODE_WASM="$(jq -r 'select(.reason=="compiler-artifact" and .target.name=="wasm_decode") | .executable // empty' /tmp/mfcore-wasm-tests.json | tail -n 1)"
+          STORE_WASM="$(jq -r 'select(.reason=="compiler-artifact" and .target.name=="wasm_store") | .executable // empty' /tmp/mfcore-wasm-tests.json | tail -n 1)"
+          API_WASM="$(jq -r 'select(.reason=="compiler-artifact" and .target.name=="api") | .executable // empty' /tmp/mfcore-wasm-api.json | tail -n 1)"
+          test -f "$DECODE_WASM" && test -f "$STORE_WASM" && test -f "$API_WASM"
+          echo "DECODE_WASM=$DECODE_WASM" >> "$GITHUB_ENV"
+          echo "STORE_WASM=$STORE_WASM" >> "$GITHUB_ENV"
+          echo "API_WASM=$API_WASM" >> "$GITHUB_ENV"
           crates/mfcore-wasm/build.sh --dev --no-opt
-          node crates/mfcore-wasm/smoke/live-smoke.mjs
-      - name: Tests (wasm32 in Chrome and Firefox Workers)
+      - name: Tests (Node, live smoke, Chrome & Firefox Workers in parallel)
         working-directory: core
         env:
-          CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER: wasm-bindgen-test-runner
-          WASM_BINDGEN_USE_DEDICATED_WORKER: "1"
           WASM_BINDGEN_TEST_TIMEOUT: "300"
         run: |
-          for driver in "CHROMEDRIVER=$CHROMEWEBDRIVER/chromedriver" "GECKODRIVER=$GECKOWEBDRIVER/geckodriver"; do
-            echo "== $driver"
-            env "$driver" cargo test -p mfcore --target wasm32-unknown-unknown --no-default-features \
-              --features store,decode --test wasm_store --test wasm_decode
-            env "$driver" cargo test -p mfcore-wasm --target wasm32-unknown-unknown --profile wasm-dev --test api
+          set -euo pipefail
+          # Isolate each parallel wasm-bindgen-test-runner process (binary dir, TMPDIR,
+          # CARGO_TARGET_DIR) so concurrent Node/Chrome/Firefox runs never share wbg-tmp.
+          for suite in node chrome firefox; do
+            mkdir -p "/tmp/wbg-$suite/tmp" "/tmp/wbg-$suite/target"
+            cp "$DECODE_WASM" "/tmp/wbg-$suite/wasm_decode.wasm"
+            cp "$STORE_WASM" "/tmp/wbg-$suite/wasm_store.wasm"
+            cp "$API_WASM" "/tmp/wbg-$suite/api.wasm"
           done
+
+          (
+            echo "== Node (wasm_decode, api, live-smoke)"
+            export TMPDIR=/tmp/wbg-node/tmp
+            export CARGO_TARGET_DIR=/tmp/wbg-node/target
+            wasm-bindgen-test-runner /tmp/wbg-node/wasm_decode.wasm
+            wasm-bindgen-test-runner /tmp/wbg-node/api.wasm
+            node crates/mfcore-wasm/smoke/live-smoke.mjs
+          ) > /tmp/wbg-node.log 2>&1 &
+          pid_node=$!
+
+          (
+            echo "== Chrome Worker (wasm_decode, wasm_store, api)"
+            export TMPDIR=/tmp/wbg-chrome/tmp
+            export CARGO_TARGET_DIR=/tmp/wbg-chrome/target
+            export WASM_BINDGEN_USE_DEDICATED_WORKER=1
+            export CHROMEDRIVER="$CHROMEWEBDRIVER/chromedriver"
+            wasm-bindgen-test-runner /tmp/wbg-chrome/wasm_decode.wasm
+            wasm-bindgen-test-runner /tmp/wbg-chrome/wasm_store.wasm
+            wasm-bindgen-test-runner /tmp/wbg-chrome/api.wasm
+          ) > /tmp/wbg-chrome.log 2>&1 &
+          pid_chrome=$!
+
+          (
+            echo "== Firefox Worker (wasm_decode, wasm_store, api)"
+            export TMPDIR=/tmp/wbg-firefox/tmp
+            export CARGO_TARGET_DIR=/tmp/wbg-firefox/target
+            export WASM_BINDGEN_USE_DEDICATED_WORKER=1
+            export GECKODRIVER="$GECKOWEBDRIVER/geckodriver"
+            wasm-bindgen-test-runner /tmp/wbg-firefox/wasm_decode.wasm
+            wasm-bindgen-test-runner /tmp/wbg-firefox/wasm_store.wasm
+            wasm-bindgen-test-runner /tmp/wbg-firefox/api.wasm
+          ) > /tmp/wbg-firefox.log 2>&1 &
+          pid_firefox=$!
+
+          status=0
+          wait "$pid_node" || status=1
+          cat /tmp/wbg-node.log
+          wait "$pid_chrome" || status=1
+          cat /tmp/wbg-chrome.log
+          wait "$pid_firefox" || status=1
+          cat /tmp/wbg-firefox.log
+          exit "$status"
 
   android:
     name: Android app
@@ -119,15 +209,26 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: core
-          key: android
+          key: android-${{ github.event_name == 'pull_request' && 'pr-o0' || 'release' }}
       - name: cargo-ndk
-        run: cargo install cargo-ndk --version 4.1.2 --locked
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -sSfL -o /tmp/cargo-ndk.tgz \
+            https://github.com/bbqsrc/cargo-ndk/releases/download/v4.1.2/cargo-ndk-x86_64-unknown-linux-musl-v4.1.2.tgz
+          echo "dc148bebbfcd7d5355e9858530d5a69c20ce69cf3268c54b9f63c60cb4c9a966  /tmp/cargo-ndk.tgz" | sha256sum -c -
+          tar -xzf /tmp/cargo-ndk.tgz --strip-components=1 -C "$HOME/.local/bin" \
+            cargo-ndk-x86_64-unknown-linux-musl-v4.1.2/cargo-ndk
+          rm -f /tmp/cargo-ndk.tgz
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic
       - name: Build (unsigned release)
         env:
           MF_BUILD_PYTHON: ${{ steps.python.outputs.python-path }}
+          CARGO_PROFILE_RELEASE_LTO: ${{ github.event_name == 'pull_request' && 'false' || 'thin' }}
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ github.event_name == 'pull_request' && '16' || '1' }}
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: ${{ github.event_name == 'pull_request' && '0' || '3' }}
         run: scripts/build-android-app.sh --unsigned
       - uses: actions/upload-artifact@v7
         with:
@@ -137,24 +238,86 @@ jobs:
 
   macos:
     name: macOS app
-    runs-on: macos-26
+    runs-on: macos-15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Restore Apple source timestamps
+        if: github.event_name == 'pull_request'
+        run: |
+          python3 - <<'PY'
+          import os, subprocess
+          seen = set()
+          p = subprocess.Popen(
+              ["git", "log", "--format=format:%x00@%ct%x00", "--name-only", "-z", "--", "apple", "THIRD_PARTY_NOTICES.md"],
+              stdout=subprocess.PIPE,
+          )
+          ts = None
+          for tok in p.stdout.read().split(b"\0"):
+              tok = tok.lstrip(b"\n")
+              if not tok:
+                  continue
+              if tok.startswith(b"@"):
+                  ts = int(tok[1:])
+                  continue
+              path = tok.decode("utf-8", errors="surrogateescape")
+              if path not in seen and ts is not None and os.path.exists(path):
+                  seen.add(path)
+                  os.utime(path, (ts, ts))
+          p.wait()
+          PY
       - name: Toolchain
         working-directory: core
         run: rustup show
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: core
-          key: apple
+          key: apple-${{ github.event_name == 'pull_request' && 'pr-o0' || 'release' }}
+      - uses: actions/cache@v6
+        with:
+          path: |
+            apple/build/runtime
+            apple/build/downloads
+          key: macos-runtime-${{ runner.os }}-${{ hashFiles('scripts/fetch-macos-runtime.sh') }}
+          restore-keys: macos-runtime-${{ runner.os }}-
+      - uses: actions/cache@v6
+        if: github.event_name == 'pull_request'
+        with:
+          path: |
+            apple/build/DerivedData/Build/Intermediates.noindex
+            apple/build/DerivedData/Build/Products
+            apple/build/SourcePackages
+            apple/MusicFetch.xcodeproj
+            apple/MusicFetchCore/Sources/MusicFetchCore/MusicFetchCore.swift
+            apple/MusicFetchCore/MfCoreFFI.xcframework/macos-arm64_x86_64/Headers
+          key: macos-derived-v3-${{ runner.os }}-${{ hashFiles('apple/**/*.swift', 'apple/project.yml', 'core/crates/mfcore/src/**/*.rs') }}
+          restore-keys: macos-derived-v3-${{ runner.os }}-
       - name: XcodeGen
         run: |
           xcodebuild -version
-          brew install xcodegen
+          if ! command -v xcodegen >/dev/null; then
+            curl -sSfL -o /tmp/xcodegen.zip \
+              https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+            echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  /tmp/xcodegen.zip" | shasum -a 256 -c -
+            unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen-pkg
+            rm -f /tmp/xcodegen.zip
+            echo "/tmp/xcodegen-pkg/xcodegen/bin" >> "$GITHUB_PATH"
+          fi
       - name: Build
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: scripts/build-macos-app.sh
+          CARGO_PROFILE_RELEASE_LTO: ${{ github.event_name == 'pull_request' && 'false' || 'thin' }}
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ github.event_name == 'pull_request' && '16' || '1' }}
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: ${{ github.event_name == 'pull_request' && '0' || '3' }}
+        run: |
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            scripts/build-macos-app.sh --fast
+          else
+            scripts/build-macos-app.sh
+          fi
       - name: Verify signature
         run: |
           codesign --verify --deep --strict "dist/Music Fetch.app"
@@ -165,67 +328,112 @@ jobs:
           path: dist/*.zip
           if-no-files-found: error
 
-  extension:
-    name: Browser extension
+  extension-check:
+    name: Extension (check, unit, lint, screens)
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: extension
     env:
-      # Pinned like the Legion's: Chrome for Testing (branded Chrome can't load unpacked
-      # extensions) and Firefox release.
-      CHROME_VERSION: "155.0.8059.84"
-      FIREFOX_VERSION: "158.0"
-      BROWSERS_DIR: ${{ github.workspace }}/.browsers
       SCREENS_SCALE: "1"
+      SCREENS_CONCURRENCY: "4"
+      SCREENS_SKIP_PNG: "1"
+      VITEST_FILE_PARALLELISM: "1"
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "24.22.0"
-          cache: npm
-          cache-dependency-path: extension/package-lock.json
-      - name: Dependencies
-        run: npm ci
-      - uses: actions/cache@v6
-        with:
-          path: .browsers
-          key: browsers-chrome-${{ env.CHROME_VERSION }}-firefox-${{ env.FIREFOX_VERSION }}
-      - name: Browsers
-        run: |
-          npx @puppeteer/browsers install "chrome@$CHROME_VERSION" --path "$BROWSERS_DIR" >/dev/null
-          npx @puppeteer/browsers install "firefox@stable_$FIREFOX_VERSION" --path "$BROWSERS_DIR" >/dev/null
-          echo "CHROMIUM_BIN=$BROWSERS_DIR/chrome/linux-$CHROME_VERSION/chrome-linux64/chrome" >> "$GITHUB_ENV"
-          echo "FIREFOX_BIN=$(find "$BROWSERS_DIR/firefox" -maxdepth 3 -type f -name firefox | head -1)" >> "$GITHUB_ENV"
-      # The e2e pages play synthetic songs: tab capture needs an output device, so a null sink.
-      - name: Display and audio
-        run: |
-          # Chrome for Testing's sandbox needs unprivileged user namespaces (AppArmor blocks them on 24.04).
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb pulseaudio >/dev/null
-          pulseaudio --start --exit-idle-time=-1
-          pactl load-module module-null-sink sink_name=mf_ci >/dev/null
-          echo "PULSE_SINK=mf_ci" >> "$GITHUB_ENV"
-      - name: Types and unit tests
-        run: tests/ci/run.sh check unit
-      - name: Build
-        run: tests/ci/run.sh build
-      - name: web-ext lint
-        run: tests/ci/run.sh lint
+      - uses: ./.github/actions/setup-extension
+      - name: Types, unit tests, build and web-ext lint
+        run: tests/ci/run.sh check unit build lint
       - name: Demo states, accessibility and the Firefox layout
         run: tests/ci/run.sh screens
-      - name: End to end (headful on Xvfb)
-        run: xvfb-run -a --server-args="-screen 0 1600x1000x24" tests/ci/run.sh e2e runtime
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: extension-artifacts
+          name: extension-screens-artifacts
           path: |
-            extension/.e2e-artifacts
             extension/.screens/a11y.json
             extension/.screens/firefox.json
+          if-no-files-found: ignore
+
+  extension-e2e-chromium:
+    name: Extension (e2e Chromium)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: extension
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-extension
+        with:
+          display-audio: "true"
+      - name: Build Chromium extension
+        run: npm run build:chrome && npm run build:e2e:chrome
+      - name: End to end (Chromium on Xvfb)
+        run: |
+          xvfb-run -a --server-args="-screen 0 1600x1000x24" \
+            npx vitest run --config vitest.e2e.config.ts tests/e2e/chromium.e2e.ts
+          xvfb-run -a --server-args="-screen 0 1600x1000x24" \
+            env MF_RUNTIME_E2E=1 npx vitest run --config vitest.e2e.config.ts tests/e2e/runtime-chromium.e2e.ts
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: extension-e2e-chromium
+          path: extension/.e2e-artifacts
+          if-no-files-found: ignore
+
+  extension-e2e-firefox:
+    name: Extension (e2e Firefox)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: extension
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-extension
+        with:
+          display-audio: "true"
+      - name: Build Firefox extension
+        run: npm run build:e2e:firefox
+      - name: End to end (Firefox runtime on Xvfb)
+        run: |
+          xvfb-run -a --server-args="-screen 0 1600x1000x24" \
+            env MF_RUNTIME_E2E=1 npx vitest run --config vitest.e2e.config.ts tests/e2e/runtime-firefox.e2e.ts
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: extension-e2e-firefox
+          path: extension/.e2e-artifacts
+          if-no-files-found: ignore
+
+  extension-e2e-flows:
+    name: Extension (triggers & settings)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: extension
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-extension
+        with:
+          display-audio: "true"
+      - name: Build extensions
+        run: npm run build:firefox && npm run build:e2e
+      - name: End to end (Firefox smoke, triggers & settings on Xvfb)
+        run: |
+          xvfb-run -a --server-args="-screen 0 1600x1000x24" \
+            npx vitest run --config vitest.e2e.config.ts tests/e2e/firefox.e2e.ts
+          xvfb-run -a --server-args="-screen 0 1600x1000x24" \
+            env MF_RUNTIME_E2E=1 npx vitest run --config vitest.e2e.config.ts \
+              tests/e2e/runtime-triggers.e2e.ts tests/e2e/runtime-settings.e2e.ts
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: extension-e2e-flows
+          path: extension/.e2e-artifacts
           if-no-files-found: ignore
 
   privacy:

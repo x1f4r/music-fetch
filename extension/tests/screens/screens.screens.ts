@@ -15,6 +15,8 @@ const OUT = resolve(process.env.SCREENS_DIR ?? '.screens');
 const ONLY = (process.env.SCREENS ?? '').split(',').filter(Boolean);
 const THEMES = (process.env.SCREENS_THEMES ?? 'light,dark').split(',') as ('light' | 'dark')[];
 const SCALE = Number(process.env.SCREENS_SCALE ?? 2);
+const CONCURRENCY = Math.max(1, Number(process.env.SCREENS_CONCURRENCY ?? 4));
+const SKIP_PNG = process.env.SCREENS_SKIP_PNG === '1';
 /** Top of each stage slot in the 380 × 560 popup (design spec §4). */
 const POPUP_SLOTS: Record<string, number> = { '.top': 10, '.chip-slot': 52, '.listen': 196, '.state:not(.two)': 312, '.sources': 352, '.recovery': 404, '.footer': 512 };
 
@@ -49,9 +51,15 @@ describe.skipIf(!existsSync(CHROMIUM) || !existsSync(OUTPUT.chromium))('demo sta
 
   it('renders every state', async () => {
     const states = DEMO_STATES.filter((s) => ONLY.length === 0 || ONLY.includes(s.id));
+    const jobs = states.flatMap((state) => THEMES.map((theme) => ({ state, theme })));
+    const ordered: (typeof shots[number] | undefined)[] = new Array(jobs.length);
     const failures: string[] = [];
-    for (const state of states) {
-      for (const theme of THEMES) {
+    let cursor = 0;
+
+    const worker = async () => {
+      while (cursor < jobs.length) {
+        const index = cursor++;
+        const { state, theme } = jobs[index]!;
         // A fresh page per shot: nothing (open menus, timers) carries over between states.
         const page = await browser.newPage();
         page.setDefaultTimeout(60_000);
@@ -86,14 +94,21 @@ describe.skipIf(!existsSync(CHROMIUM) || !existsSync(OUTPUT.chromium))('demo sta
             }
           }
           const file = `${state.id}-${theme}.png`;
-          await page.screenshot({ path: join(OUT, file) as `${string}.png` });
-          shots.push({ id: state.id, title: state.title, theme, file, prototype: state.prototype ?? null, problems, width: state.width, height: state.height });
+          if (!SKIP_PNG) {
+            await page.screenshot({ path: join(OUT, file) as `${string}.png` });
+          }
+          ordered[index] = { id: state.id, title: state.title, theme, file, prototype: state.prototype ?? null, problems, width: state.width, height: state.height };
         } catch (error) {
           failures.push(`${state.id}/${theme}: ${String(error).slice(0, 200)}`);
         } finally {
           await page.close().catch(() => undefined);
         }
       }
+    };
+
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, jobs.length) }, worker));
+    for (const shot of ordered) {
+      if (shot) shots.push(shot);
     }
     expect(failures).toEqual([]);
   });

@@ -110,20 +110,27 @@ bindgen_lib="$CORE/target/$first_triple/$profile/libmfcore.so"
 [[ -f "$bindgen_lib" ]] || { echo "error: $bindgen_lib was not built" >&2; exit 1; }
 
 echo "==> Generating Kotlin bindings from $first_triple/$profile/libmfcore.so"
-rm -f "$KOTLIN_OUT/app/musicfetch/core/mfcore.kt"
-mkdir -p "$KOTLIN_OUT"
+kotlin_tmp="$(mktemp -d)"
+trap 'rm -rf "$kotlin_tmp"' EXIT
+mkdir -p "$KOTLIN_OUT/app/musicfetch/core"
 (
   cd "$CORE"
   cargo build --quiet -p uniffi-bindgen --bin uniffi-bindgen
   ./target/debug/uniffi-bindgen generate "$bindgen_lib" \
     --language kotlin \
-    --out-dir "$KOTLIN_OUT" \
+    --out-dir "$kotlin_tmp" \
     --no-format
 )
+staged_kt="$kotlin_tmp/app/musicfetch/core/mfcore.kt"
 generated="$KOTLIN_OUT/app/musicfetch/core/mfcore.kt"
-[[ -f "$generated" ]] || { echo "error: bindings were not generated" >&2; exit 1; }
-grep -q '^package app.musicfetch.core' "$generated" \
+[[ -f "$staged_kt" ]] || { echo "error: bindings were not generated" >&2; exit 1; }
+grep -q '^package app.musicfetch.core' "$staged_kt" \
   || { echo "error: bindings ignored $UNIFFI_CONFIG (wrong package)" >&2; exit 1; }
+if cmp -s "$staged_kt" "$generated"; then
+  echo "    Kotlin bindings unchanged"
+else
+  cp "$staged_kt" "$generated"
+fi
 
 echo "==> Checking 16 KB page alignment"
 status=0

@@ -52,8 +52,19 @@ want="$(grep -A1 '^name = "wasm-bindgen"$' "$core/Cargo.lock" | sed -n 's/^versi
 have="$(wasm-bindgen --version 2>/dev/null | awk '{print $2}')"
 [[ "$have" == "$want" ]] || { echo "error: wasm-bindgen-cli $want is needed (found: ${have:-none}): cargo install --locked wasm-bindgen-cli --version $want" >&2; exit 1; }
 
-# No local paths in the module (panic messages carry source paths).
-export RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=+simd128 --remap-path-prefix=$repo=/src --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo --remap-path-prefix=${RUSTUP_HOME:-$HOME/.rustup}=/rustup"
+# No local paths in the module (panic messages carry source paths). Only add each
+# flag when not already present so callers that pre-set RUSTFLAGS share Cargo's cache.
+add_rustflag() {
+  case " ${RUSTFLAGS:-} " in
+    *" $1 "*) ;;
+    *) RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }$1" ;;
+  esac
+}
+add_rustflag "-C target-feature=+simd128"
+add_rustflag "--remap-path-prefix=$repo=/src"
+add_rustflag "--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
+add_rustflag "--remap-path-prefix=${RUSTUP_HOME:-$HOME/.rustup}=/rustup"
+export RUSTFLAGS
 target_dir="${CARGO_TARGET_DIR:-$core/target}"
 (cd "$core" && cargo build -p mfcore-wasm --lib --target wasm32-unknown-unknown --profile "$profile")
 module="$target_dir/wasm32-unknown-unknown/$profile/mfcore_wasm.wasm"

@@ -23,6 +23,7 @@ nonisolated struct DemoState: Sendable {
     var windowSize: CGSize?
     var appearance: String?
     var reduceMotion = false
+    var fast = false
     var inspector: Bool?
     var language: AppLanguage?
     /// Laid out in a window that is never shown (`-MFRender`): no activation, no
@@ -48,6 +49,7 @@ nonisolated struct DemoState: Sendable {
         state.windowSize = defaults.string(forKey: "MFWindowSize").flatMap(Self.size)
         state.appearance = defaults.string(forKey: "MFAppearance")?.lowercased()
         state.reduceMotion = defaults.bool(forKey: "MFReduceMotion")
+        state.fast = defaults.bool(forKey: "MFDemoFast")
         state.inspector = defaults.object(forKey: "MFInspector") != nil ? defaults.bool(forKey: "MFInspector") : nil
         state.language = defaults.string(forKey: "MFLanguage").flatMap(AppLanguage.init(rawValue:))
         return state
@@ -87,7 +89,16 @@ nonisolated struct DemoState: Sendable {
     /// How long the state needs to settle before a screenshot (scripted sessions,
     /// reveal animations).
     private var settleTime: Duration {
-        switch name {
+        if fast {
+            switch name {
+            case "noMatch", "mix", "hum-answers", "listening", "hum", "matching", "captureSilent", "collection",
+                "downloading", "lyrics":
+                return .milliseconds(450)
+            default:
+                return .milliseconds(250)
+            }
+        }
+        return switch name {
         case "noMatch": .seconds(3)
         case "mix": .seconds(6)
         case "collection", "downloading": .seconds(2)

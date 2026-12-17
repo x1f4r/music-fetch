@@ -2,7 +2,7 @@
 # Build mfcore as a universal (arm64 + x86_64) static library for macOS 15 and later
 # and refresh the local Swift package that wraps it.
 #
-#   scripts/build-core-apple.sh [--debug]
+#   scripts/build-core-apple.sh [--debug] [--archs arm64,x86_64]
 #
 # Outputs (gitignored):
 #   apple/MusicFetchCore/MfCoreFFI.xcframework                         libmfcore.a (arm64, x86_64) + MfCoreFFI.h + module.modulemap
@@ -27,24 +27,43 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CORE_DIR="$ROOT_DIR/core"
 PACKAGE_DIR="$ROOT_DIR/apple/MusicFetchCore"
 STAGE_DIR="$ROOT_DIR/apple/build/core"
-TARGETS=(aarch64-apple-darwin x86_64-apple-darwin)
+ARCHS_ARG="arm64,x86_64"
+PROFILE="release"
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --debug) PROFILE="debug" ;;
+    --archs)
+      [[ $# -ge 2 ]] || { echo "error: --archs needs a value" >&2; exit 2; }
+      ARCHS_ARG="$2"
+      shift
+      ;;
+    --archs=*) ARCHS_ARG="${1#--archs=}" ;;
+    -h | --help)
+      awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"
+      exit 0
+      ;;
+    *)
+      echo "usage: $0 [--debug] [--archs arm64,x86_64]" >&2
+      exit 2
+      ;;
+  esac
+  shift
+done
+
+IFS=',' read -r -a ARCH_LIST <<< "$ARCHS_ARG"
+TARGETS=()
+for arch in "${ARCH_LIST[@]}"; do
+  case "$arch" in
+    arm64) TARGETS+=(aarch64-apple-darwin) ;;
+    x86_64) TARGETS+=(x86_64-apple-darwin) ;;
+    *) echo "error: unsupported arch '$arch' (arm64, x86_64)" >&2; exit 2 ;;
+  esac
+done
+[[ ${#TARGETS[@]} -gt 0 ]] || { echo "error: no architectures specified" >&2; exit 2; }
+
 FFI_MODULE="MfCoreFFI"
 SWIFT_FILE="$PACKAGE_DIR/Sources/MusicFetchCore/MusicFetchCore.swift"
 XCFRAMEWORK="$PACKAGE_DIR/$FFI_MODULE.xcframework"
-
-PROFILE="release"
-case "${1:-}" in
-  "") ;;
-  --debug) PROFILE="debug" ;;
-  -h | --help)
-    awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"
-    exit 0
-    ;;
-  *)
-    echo "usage: $0 [--debug]" >&2
-    exit 2
-    ;;
-esac
 
 # rustup's proxies must win over a Homebrew rust, which lacks the pinned toolchain.
 export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"
@@ -83,14 +102,18 @@ METADATA_LIB="${thin_libs[0]}"
 
 LIB="$STAGE_DIR/universal-$PROFILE/libmfcore.a"
 mkdir -p "$(dirname "$LIB")"
-lipo -create "${thin_libs[@]}" -output "$LIB.tmp"
+if ((${#thin_libs[@]} == 1)); then
+  cp "${thin_libs[0]}" "$LIB.tmp"
+else
+  lipo -create "${thin_libs[@]}" -output "$LIB.tmp"
+fi
 # Keep the old file (and its mtime) when nothing changed, so the xcframework stamp holds.
 if cmp -s "$LIB.tmp" "$LIB"; then rm -f "$LIB.tmp"; else mv "$LIB.tmp" "$LIB"; fi
 archs="$(lipo -archs "$LIB")"
-for arch in arm64 x86_64; do
-  [[ " $archs " == *" $arch "* ]] || die "universal library lacks $arch (has: $archs)"
+for arch in "${ARCH_LIST[@]}"; do
+  [[ " $archs " == *" $arch "* ]] || die "library lacks $arch (has: $archs)"
 done
-log "Universal library: $archs ($(du -h "$LIB" | cut -f 1))"
+log "Library: $archs ($(du -h "$LIB" | cut -f 1))"
 
 # 2. Native libraries the static library needs at link time.
 native_libs="$(sed -n 's/^note: native-static-libs: //p' "$CARGO_LOG" | tail -n 1)"
@@ -143,9 +166,9 @@ done
 log "Generating Swift bindings"
 (
   cd "$CORE_DIR"
-  cargo build -p uniffi-bindgen --release --bin uniffi-bindgen-swift
+  cargo build --quiet -p uniffi-bindgen --bin uniffi-bindgen-swift
 )
-BINDGEN="$CORE_DIR/target/release/uniffi-bindgen-swift"
+BINDGEN="$CORE_DIR/target/debug/uniffi-bindgen-swift"
 
 GEN_DIR="$STAGE_DIR/generated"
 rm -rf "$GEN_DIR"
@@ -198,15 +221,36 @@ stamp="$(
     stat -f '%m %z' "$LIB"
     shasum -a 256 "$GEN_DIR/headers/$FFI_MODULE.h" "$modulemap" | cut -d ' ' -f 1
     echo "$PROFILE"
+    echo "$ARCHS_ARG"
   } | shasum -a 256 | cut -d ' ' -f 1
 )"
 STAMP_FILE="$STAGE_DIR/xcframework.stamp"
 if [[ -d "$XCFRAMEWORK" && -f "$STAMP_FILE" && "$(cat "$STAMP_FILE")" == "$stamp" ]]; then
   log "XCFramework unchanged"
 else
+  # Preserve header/modulemap mtimes when content is unchanged so Xcode does not
+  # recompile MusicFetchCore.swift unnecessarily when only libmfcore.a is rebuilt.
+  old_headers=""
+  existing_headers="$(find "$XCFRAMEWORK" -maxdepth 2 -type d -name Headers 2>/dev/null | head -n 1 || true)"
+  if [[ -n "$existing_headers" ]]; then
+    old_headers="$STAGE_DIR/prev-headers"
+    rm -rf "$old_headers"
+    cp -Rp "$existing_headers" "$old_headers"
+  fi
   staged="$STAGE_DIR/$FFI_MODULE.xcframework"
   rm -rf "$staged"
   xcodebuild -create-xcframework -library "$LIB" -headers "$GEN_DIR/headers" -output "$staged" >/dev/null
+  if [[ -n "$old_headers" ]]; then
+    new_headers="$(find "$staged" -maxdepth 2 -type d -name Headers 2>/dev/null | head -n 1 || true)"
+    if [[ -n "$new_headers" ]]; then
+      for f in "$FFI_MODULE.h" module.modulemap; do
+        if [[ -f "$old_headers/$f" && -f "$new_headers/$f" ]] && cmp -s "$old_headers/$f" "$new_headers/$f"; then
+          touch -r "$old_headers/$f" "$new_headers/$f"
+        fi
+      done
+    fi
+    rm -rf "$old_headers"
+  fi
   rm -rf "$XCFRAMEWORK"
   mv "$staged" "$XCFRAMEWORK"
   printf '%s\n' "$stamp" >"$STAMP_FILE"
