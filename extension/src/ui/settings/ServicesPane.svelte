@@ -3,6 +3,7 @@
   import { t } from '../../i18n';
   import { PROVIDER_IDS } from '../../platform/secrets';
   import { useSurface } from '../context';
+  import { nameList } from './format';
   import ProviderGroup from './ProviderGroup.svelte';
   import { ServicesController } from './services.svelte';
 
@@ -23,4 +24,4 @@
 {#each PROVIDER_IDS as id (id)}
   <ProviderGroup {id} {services} />
 {/each}
-<p class="pane-note"><span class="ic ic-shield s12" aria-hidden="true"></span>{t('settings.services.privacy', 'ACRCloud and AudD')}</p>
+<p class="pane-note"><span class="ic ic-shield s12" aria-hidden="true"></span>{t('settings.services.privacy', nameList(['ACRCloud', 'AudD']))}</p>

@@ -3,6 +3,7 @@
   import { t } from '../../i18n';
   import { loadProviderKeys, summarize, watchSecrets } from '../../platform/secrets';
   import { useSurface } from '../context';
+  import { nameList } from './format';
 
   /**
    * Settings › Privacy (extension plan §5.8): what leaves the browser and what stays, in
@@ -31,7 +32,7 @@
   <li class="frow prose">{t('settings.privacy.fingerprints')}</li>
   <li class="frow prose">{t('settings.privacy.links')}</li>
   <li class="frow prose">{t('settings.privacy.lyrics')}</li>
-  {#if services.length}<li class="frow prose">{t('settings.privacy.services', services.join(' and '))}</li>{/if}
+  {#if services.length}<li class="frow prose">{t('settings.privacy.services', nameList(services))}</li>{/if}
 </ul>
 <h3 class="ghead">{t('settings.privacy.stays')}</h3>
 <ul class="group plain-list">
