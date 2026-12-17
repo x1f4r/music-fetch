@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import puppeteer, { type Browser, type Page } from 'puppeteer-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import webExt from 'web-ext';
-import { ARTIFACTS, HEADLESS, tempProfile } from './support';
+import { ARTIFACTS, connectToWelcomeTab, HEADLESS, tempProfile } from './support';
 import { E2E_OUTPUT, RUNTIME_E2E, rpc, sleep } from './runtime-support';
 
 
@@ -284,10 +284,7 @@ describe.skipIf(!RUNTIME_E2E || !existsSync(FIREFOX) || !existsSync(E2E_OUTPUT.f
       },
       { shouldExitProgram: false },
     );
-    browser = await puppeteer.connect({ browserWSEndpoint: `ws://127.0.0.1:${port}/session`, protocol: 'webDriverBiDi' });
-    const target = await browser.waitForTarget((t) => /^moz-extension:\/\/[^/]+\/app\.html#\/welcome/.test(t.url()), { timeout: 60_000 });
-    tab = (await target.asPage())!;
-    await tab.waitForSelector('.welcome', { timeout: 30_000 });
+    ({ browser, tab } = await connectToWelcomeTab(port));
     await tab.evaluate(() => (globalThis as unknown as { browser: Ext }).browser.storage.sync.set({ providerDecision: { provider: 'spotify', skipped: true } }));
   });
 
