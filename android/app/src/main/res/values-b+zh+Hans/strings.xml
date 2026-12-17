@@ -1,0 +1,351 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="app_name">Music Fetch</string>
+
+    <!-- Navigation -->
+    <string name="nav_listen">识曲</string>
+    <string name="nav_library">资料库</string>
+    <string name="back">返回</string>
+    <string name="more">更多选项</string>
+
+    <!-- Listen stage -->
+    <string name="listen_button">识曲</string>
+    <string name="listen_value_idle">空闲</string>
+    <string name="listen_value_listening">正在聆听</string>
+    <string name="listen_value_humming">正在哼唱</string>
+    <string name="listen_value_matching">正在匹配</string>
+    <string name="state_idle">识别正在播放的音乐</string>
+    <string name="state_idle_phone">识别手机上正在播放的音乐</string>
+    <string name="state_listening">正在聆听</string>
+    <string name="state_move_closer">请靠近声源</string>
+    <string name="state_hum_start">哼唱、吹口哨或清唱</string>
+    <string name="state_keep_going">请继续</string>
+    <string name="state_matching">正在匹配</string>
+    <string name="state_resolving">正在解析链接</string>
+    <string name="state_downloading">正在下载</string>
+    <string name="state_preparing">正在准备</string>
+    <string name="state_no_match">未找到匹配结果</string>
+    <string name="state_too_quiet">声音太小，无法听清</string>
+    <string name="state_noisy">环境太嘈杂，无法听清音乐</string>
+    <string name="state_too_short">时间太短，无法识别</string>
+    <string name="state_mostly_speech">主要是人声对话，并非音乐</string>
+    <string name="state_capture_silent">此应用禁止录制音频，请改用麦克风。</string>
+    <string name="state_rate_limited">请求过多，%1$d 秒后重试。</string>
+    <string name="state_mic_off">麦克风权限已关闭。</string>
+    <string name="state_phone_audio_pre_prompt">Android 将请求允许在本次会话中录制音频。</string>
+    <string name="action_try_again">重试</string>
+    <string name="action_hum_it">哼唱试试</string>
+    <string name="action_type_lyric">输入歌词</string>
+    <string name="action_use_microphone">使用麦克风</string>
+    <string name="action_continue">继续</string>
+    <string name="action_open_settings">打开设置</string>
+    <string name="action_stop">停止</string>
+    <string name="action_ask_google">问问 Google</string>
+    <string name="source_microphone">麦克风</string>
+    <string name="source_phone">手机</string>
+    <string name="source_hum">哼唱</string>
+    <string name="field_link">粘贴链接</string>
+    <string name="field_attach">打开文件</string>
+    <string name="field_identify">识别</string>
+    <string name="your_pitch">你的音高</string>
+    <string name="listen_again">再次识别</string>
+
+    <!-- Melody library -->
+    <string name="melody_prompt_title">下载旋律库？</string>
+    <string name="melody_prompt_message">哼唱识别需要一个 %1$s 的本地旋律库，保存在此手机上。</string>
+    <string name="melody_download">下载</string>
+    <string name="melody_not_now">以后再说</string>
+    <string name="melody_title">旋律库</string>
+    <string name="melody_status_installed">%1$s 首歌曲 · %2$s</string>
+    <string name="melody_status_not_installed">未安装 · %1$s</string>
+    <string name="melody_status_not_installed_unknown">未安装</string>
+    <string name="melody_status_update_available">有可用更新 · %1$s</string>
+    <string name="melody_status_downloading">%1$s / %2$s</string>
+    <string name="melody_status_preparing">正在准备下载</string>
+    <string name="melody_error">无法下载，请检查网络连接。</string>
+    <string name="melody_footer">用于识别哼唱、吹口哨和清唱，保存在此手机上。</string>
+    <string name="melody_check_for_updates">检查更新</string>
+    <string name="melody_remove">移除</string>
+    <string name="melody_update">更新</string>
+    <string name="melody_try_again">重试</string>
+    <string name="melody_updated">版本 %1$s</string>
+
+    <!-- Results -->
+    <string name="result_open_in">在 %1$s 中打开</string>
+    <string name="result_search">%1$s（搜索）</string>
+    <string name="result_search_web">在网页中搜索</string>
+    <string name="result_more_services">更多服务</string>
+    <string name="result_share">分享</string>
+    <string name="result_copied">已复制</string>
+    <string name="result_copy_title_artist">复制歌名和艺人</string>
+    <string name="result_copy_link">复制链接</string>
+    <string name="result_context_link">位于 %2$s 的 %1$s</string>
+    <string name="result_context_link_no_time">来自 %1$s</string>
+    <string name="result_context_file">来自 %1$s</string>
+    <string name="result_lyrics">歌词</string>
+    <string name="result_play_preview">播放试听</string>
+    <string name="result_pause_preview">暂停试听</string>
+    <string name="result_artwork">封面</string>
+
+    <!-- Candidates -->
+    <string name="cand_your_hum">你的哼唱 · %1$d 秒</string>
+    <string name="cand_hum_again">重新哼唱</string>
+    <string name="cand_strong">高匹配</string>
+    <string name="cand_possible">可能匹配</string>
+    <string name="cand_long_shot">较低可能</string>
+    <string name="cand_this_is_it">就是这首</string>
+    <string name="cand_not_here">不在这里？</string>
+    <string name="cand_legend_you">你</string>
+    <string name="cand_overlay_description">你的哼唱与 %1$s 的对比</string>
+    <string name="lyrics_prompt">输入你记得的歌词</string>
+    <string name="lyrics_empty">没有找到包含该歌词的歌曲。</string>
+    <string name="lyrics_try_different">试试其他词语</string>
+    <string name="lyrics_searching">正在搜索</string>
+    <string name="lyrics_search">搜索</string>
+
+    <!-- Mix and collections -->
+    <string name="mix_eta_under_minute">剩余不到 1 分钟</string>
+    <string name="mix_analyzing">正在分析</string>
+    <string name="mix_identified" tools:ignore="PluralsCandidate">已识别 %1$d / %2$d</string>
+    <string name="mix_identified_only" tools:ignore="PluralsCandidate">已识别 %1$d 首</string>
+    <string name="mix_stopped" tools:ignore="PluralsCandidate">已停止 · 已识别 %1$d 首</string>
+    <string name="mix_id">ID</string>
+    <string name="mix_possible">可能匹配</string>
+    <string name="mix_confirm">确认</string>
+    <string name="mix_not_this">不是这首</string>
+    <string name="mix_hum_it">哼唱试试</string>
+    <string name="mix_open_source_at">%1$s · %2$s</string>
+    <string name="mix_match">匹配度</string>
+    <string name="mix_evidence">依据</string>
+    <string name="mix_alternates">其他可能</string>
+    <string name="mix_tier_confirmed">已确认</string>
+    <string name="mix_tier_likely">很可能</string>
+    <string name="mix_tier_possible">可能匹配</string>
+    <string name="mix_tier_unknown">未知</string>
+    <string name="mix_row_description">%1$s，%3$s 的《%2$s》，%4$s</string>
+    <string name="mix_evidence_audd">AudD</string>
+    <string name="mix_evidence_acr">ACRCloud，得分 %1$d</string>
+    <string name="mix_evidence_metadata">链接元数据</string>
+    <string name="mix_evidence_hint">仅页面标注</string>
+    <string name="mix_evidence_user">你</string>
+    <string name="export_menu">导出</string>
+    <string name="export_copy_tracklist">复制曲目表</string>
+    <string name="export_text">文本</string>
+    <string name="export_csv">CSV</string>
+    <string name="export_cue">CUE</string>
+    <string name="export_json">JSON</string>
+    <string name="export_failed">无法导出。</string>
+    <string name="export_saved">已保存</string>
+
+    <!-- Library -->
+    <string name="library_search">搜索</string>
+    <string name="library_filter_all">全部</string>
+    <string name="library_filter_heard">听歌</string>
+    <string name="library_filter_hummed">哼唱</string>
+    <string name="library_filter_links">链接</string>
+    <string name="library_filter_mixes">混音</string>
+    <string name="library_filter_pinned">已置顶</string>
+    <string name="library_today">今天</string>
+    <string name="library_yesterday">昨天</string>
+    <string name="library_empty_title">暂无识别记录</string>
+    <string name="library_empty_message">你识别过的歌曲会显示在这里。</string>
+    <string name="library_no_results">无匹配结果</string>
+    <string name="library_empty_heard">暂无听歌记录</string>
+    <string name="library_empty_hummed">暂无哼唱记录</string>
+    <string name="library_empty_links">暂无链接或文件</string>
+    <string name="library_empty_mixes">暂无混音记录</string>
+    <string name="library_empty_pinned">暂无置顶内容</string>
+    <string name="library_empty_pinned_message">置顶歌曲以将其保留在资料库顶部。</string>
+    <string name="library_select">选择</string>
+    <string name="library_select_all">全选</string>
+    <string name="library_close_selection">完成选择</string>
+    <string name="library_collapse">折叠</string>
+    <string name="library_expand">展开</string>
+    <string name="library_delete_n_message">曲目表和已保存的音频将被移除。</string>
+    <string name="library_running">正在识别</string>
+    <string name="library_no_match">未匹配</string>
+    <string name="library_failed">未能完成</string>
+    <string name="library_canceled">已停止</string>
+    <string name="session_pin">置顶</string>
+    <string name="session_unpin">取消置顶</string>
+    <string name="session_pinned">已置顶</string>
+    <string name="session_not_pinned">未置顶</string>
+    <string name="session_unpinned">已取消置顶</string>
+    <string name="session_delete">删除</string>
+    <string name="session_deleted">已删除</string>
+    <string name="session_undo">撤销</string>
+    <string name="session_delete_confirm_title">删除“%1$s”？</string>
+    <string name="session_delete_confirm_message">曲目表及其保存的音频将被移除。</string>
+    <string name="session_cancel">取消</string>
+    <string name="session_not_found">此记录已不在资料库中。</string>
+
+    <!-- Settings -->
+    <string name="settings_title">设置</string>
+    <string name="settings_general">通用</string>
+    <string name="settings_services">服务</string>
+    <string name="settings_storage">存储</string>
+    <string name="settings_about">关于</string>
+    <string name="settings_open_songs_in">打开歌曲的方式</string>
+    <string name="settings_language">语言</string>
+    <string name="settings_language_system">跟随系统</string>
+    <string name="settings_notify">在后台获得结果时通知</string>
+    <string name="settings_notifications">通知</string>
+    <string name="settings_audd">AudD</string>
+    <string name="settings_audd_token">API 令牌</string>
+    <string name="settings_audd_footer">可选。在免费匹配失败时尝试。</string>
+    <string name="settings_acr">ACRCloud</string>
+    <string name="settings_acr_hum">ACRCloud 哼唱</string>
+    <string name="settings_host">主机</string>
+    <string name="settings_access_key">Access Key</string>
+    <string name="settings_access_secret">Access Secret</string>
+    <string name="settings_acr_footer">可选。用于录音识别。</string>
+    <string name="settings_acr_hum_footer">可选。哼唱时的额外参考。</string>
+    <string name="settings_not_set">未设置</string>
+    <string name="settings_set">已设置</string>
+    <string name="settings_save">保存</string>
+    <string name="settings_clear">清除</string>
+    <string name="settings_on_disk">已占用空间</string>
+    <string name="settings_clear_cache">清除缓存</string>
+    <string name="settings_clear_cache_confirm">清除 %1$s 的缓存音频？已置顶记录会保留其音频。</string>
+    <string name="settings_licenses">开源许可</string>
+    <string name="settings_version">版本</string>
+    <string name="settings_version_value">%1$s (%2$d) · 引擎 %3$s</string>
+    <string name="settings_qs_tile">快捷设置磁贴</string>
+    <string name="settings_add_tile">添加磁贴</string>
+    <string name="settings_widget">主屏幕微件</string>
+    <string name="settings_add_widget">添加微件</string>
+
+    <!-- Quick Settings tiles and widget -->
+    <string name="tile_song">识别歌曲</string>
+    <string name="tile_phone_audio">识别手机音频</string>
+    <string name="tile_listening">正在聆听</string>
+    <string name="widget_listen">识曲</string>
+    <string name="widget_description">从主屏幕识别歌曲</string>
+
+    <!-- Notifications -->
+    <string name="channel_listening">正在聆听</string>
+    <string name="channel_listening_description">在 Music Fetch 聆听时显示。</string>
+    <string name="channel_identifying">正在识别</string>
+    <string name="channel_identifying_description">链接和文件的识别进度。</string>
+    <string name="channel_results">识别结果</string>
+    <string name="channel_results_description">在后台识别到的歌曲。</string>
+    <string name="notif_listening_mic">正在使用麦克风聆听</string>
+    <string name="notif_listening_phone">正在聆听手机音频</string>
+    <string name="notif_matching">正在匹配</string>
+    <string name="notif_result_title">%1$s — %2$s</string>
+    <string name="notif_best_guess">最可能：%1$s — %2$s</string>
+    <string name="notif_see_all">查看全部</string>
+    <string name="notif_analyzing">正在分析 %1$s</string>
+    <string name="notif_analyzing_detail">%1$s / %2$s · %3$s</string>
+    <string name="notif_analyzing_file">正在分析文件</string>
+    <string name="notif_analyzing_link">正在分析链接</string>
+
+    <!-- Share sheet -->
+    <string name="share_open_in_app">在 Music Fetch 中打开</string>
+    <string name="share_nothing">这里没有可识别的内容。</string>
+    <string name="share_analyzing_eta">正在分析 · %1$s</string>
+
+    <!-- Failures -->
+    <string name="error_unsupported_link">不支持此链接。</string>
+    <string name="error_media_unavailable">此视频不可用。</string>
+    <string name="error_network">无法连接服务器。</string>
+    <string name="error_rate_limited">请求过多，请一分钟后再试。</string>
+    <string name="error_decode">无法读取此文件。</string>
+    <string name="error_index_unavailable">尚未安装旋律库。</string>
+    <string name="error_generic">出现错误。</string>
+
+    <!-- Kinds for accessibility -->
+    <string name="kind_listen">听歌</string>
+    <string name="kind_system_audio">手机音频</string>
+    <string name="kind_hum">哼唱</string>
+    <string name="kind_link">链接</string>
+    <string name="kind_file">文件</string>
+    <string name="kind_lyrics">歌词</string>
+
+    <!-- Licenses -->
+    <string name="licenses_title">开源许可</string>
+    <string name="licenses_app">Music Fetch 是开源软件。以下是第三方组件及其许可证：</string>
+
+    <!-- Added for the app shell -->
+    <string name="error_no_browser">没有应用可以打开此链接。</string>
+    <string name="field_clipboard_link">识别已复制的链接</string>
+    <string name="melody_prompt_message_no_size">哼唱识别需要一个保存在此手机上的本地旋律库。</string>
+    <string name="mix_hum_part">哼唱这一段</string>
+    <string name="notif_hint_mic">播放音乐、哼唱、吹口哨或清唱</string>
+    <string name="notif_hint_phone">在手机上播放一首歌曲</string>
+    <string name="notif_more_running" tools:ignore="PluralsCandidate">%1$s · 另有 %2$d 项</string>
+    <string name="result_album">专辑</string>
+    <string name="settings_notifications_summary">分享链接的识别进度与结果</string>
+    <string name="settings_tile_manual">请编辑快捷设置面板以添加</string>
+    <string name="settings_widget_manual">请长按主屏幕以添加</string>
+    <string name="share_label">识别歌曲</string>
+    <string name="tile_matching">正在匹配</string>
+    <string name="widget_label">Music Fetch</string>
+
+    <!-- Where songs open -->
+    <string name="provider_panel_title">你在哪里听歌？</string>
+    <string name="provider_panel_message">识别出的歌曲将在这里打开。</string>
+    <string name="provider_installed">已安装</string>
+    <string name="provider_more">更多…</string>
+    <string name="provider_custom">其他应用或网站</string>
+    <string name="provider_custom_name">名称</string>
+    <string name="provider_custom_link">链接</string>
+    <string name="provider_custom_hint">在歌曲信息位置填入 {query}、{artist}、{title} 或 {isrc}。</string>
+    <string name="provider_custom_invalid">请输入包含 {query}、{artist}、{title} 或 {isrc} 的 https 链接。</string>
+    <string name="provider_custom_needs_name">请输入名称。</string>
+    <string name="provider_skip">跳过</string>
+    <string name="provider_custom_edit">编辑</string>
+
+    <!-- Low power, offline, segment edits -->
+    <string name="settings_while_humming">哼唱时</string>
+    <string name="settings_auto_stop">停顿后自动停止</string>
+    <string name="state_offline">当前处于离线状态，已保存以便稍后识别。</string>
+    <string name="library_waiting">等待网络连接</string>
+    <string name="session_waiting_message">恢复网络连接后将自动识别。</string>
+
+    <plurals name="library_selected">
+        <item quantity="other">已选择 %d 项</item>
+    </plurals>
+    <plurals name="library_pinned_n">
+        <item quantity="other">已置顶 %d 项</item>
+    </plurals>
+    <plurals name="library_unpinned_n">
+        <item quantity="other">已取消置顶 %d 项</item>
+    </plurals>
+    <plurals name="library_deleted_n">
+        <item quantity="other">已删除 %d 项</item>
+    </plurals>
+    <plurals name="library_delete_n_title">
+        <item quantity="other">删除 %d 条记录？</item>
+    </plurals>
+    <plurals name="mix_eta">
+        <item quantity="other">剩余约 %d 分钟</item>
+    </plurals>
+    <plurals name="mix_evidence_shazam">
+        <item quantity="other">%d 次 Shazam 匹配</item>
+    </plurals>
+    <plurals name="notif_tracks_found">
+        <item quantity="other">找到 %d 首歌曲</item>
+    </plurals>
+    <plurals name="seconds_hummed">
+        <item quantity="other">已哼唱 %d 秒</item>
+    </plurals>
+    <plurals name="share_tracks_found">
+        <item quantity="other">目前已找到 %d 首歌曲</item>
+    </plurals>
+    <plurals name="tracks">
+        <item quantity="other">%d 首歌曲</item>
+    </plurals>
+    <plurals name="tracks_so_far">
+        <item quantity="other">目前已识别 %d 首歌曲</item>
+    </plurals>
+
+    <string name="settings_microphone">麦克风</string>
+    <string name="settings_microphone_builtin">此手机</string>
+    <string name="settings_microphone_in_use">使用中</string>
+    <string name="settings_microphone_not_connected">未连接</string>
+    <string name="settings_microphone_up">上移 %1$s</string>
+    <string name="settings_microphone_down">下移 %1$s</string>
+    <string name="settings_microphone_forget">移除 %1$s</string>
+    <string name="settings_microphone_footer">Music Fetch 会优先使用第一个已连接的麦克风。蓝牙耳机麦克风仅支持通话音质，因此不会被使用。手机音频会在输出到扬声器或耳机之前捕获，适用于任何输出设备。</string>
+</resources>

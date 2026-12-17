@@ -1,6 +1,7 @@
 import { mount, tick, type Component } from 'svelte';
+import { setLanguage } from '../../i18n';
 import { browserPlatform } from '../../platform/browser-platform';
-import { useMemorySettings } from '../../settings/settings';
+import { settings, useMemorySettings } from '../../settings/settings';
 import type { Platform } from '../context';
 import type { EngineClient } from '../../engine/client';
 import DemoGallery from './DemoGallery.svelte';
@@ -38,7 +39,10 @@ export async function bootDemo(component: Component<SurfaceProps>, surface: Demo
     location.replace(demoUrl(state, { theme: theme === 'dark' || theme === 'light' ? theme : undefined, still: params.get('still') === '1' }));
     return;
   }
+  const lang = params.get('lang');
   useMemorySettings(state.settings ?? DECIDED);
+  if (lang) setLanguage(lang);
+  settings.language.watch((next) => setLanguage(next));
   if (state.route && location.hash !== `#${state.route}`) history.replaceState(null, '', `${location.pathname}${location.search}#${state.route}`);
 
   let base: Platform | null = null;

@@ -1,9 +1,11 @@
 package app.musicfetch.ui.settings
 
+import android.app.Activity
 import android.app.StatusBarManager
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.drawable.Icon
 import android.os.Build
@@ -31,6 +33,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -44,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -61,6 +65,7 @@ import app.musicfetch.R
 import app.musicfetch.capture.PhoneAudioTileService
 import app.musicfetch.capture.SongTileService
 import app.musicfetch.engine.MelodyDownload
+import app.musicfetch.platform.AppLanguage
 import app.musicfetch.platform.CredentialField
 import app.musicfetch.ui.common.Formatters
 import app.musicfetch.ui.common.ListRow
@@ -85,7 +90,9 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
     val storage by viewModel.storage.collectAsStateWithLifecycle()
     val engineVersion by viewModel.engineVersion.collectAsStateWithLifecycle()
     val preference by viewModel.preference.collectAsStateWithLifecycle()
+    val language by viewModel.language.collectAsStateWithLifecycle()
     var clearDialog by rememberSaveable { mutableStateOf(false) }
+    var languageDialog by rememberSaveable { mutableStateOf(false) }
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
 
     StandardMotion {
@@ -97,6 +104,13 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
                         headline = stringResource(R.string.settings_open_songs_in),
                         supporting = preference?.name ?: "",
                         onClick = { navigator.push(ProviderRoute) },
+                    )
+                }
+                item {
+                    ListRow(
+                        headline = stringResource(R.string.settings_language),
+                        supporting = stringResource(language.labelRes),
+                        onClick = { languageDialog = true },
                     )
                 }
                 item {
@@ -245,6 +259,41 @@ fun SettingsScreen(viewModel: SettingsViewModel = viewModel()) {
         }
     }
 
+    if (languageDialog) {
+        AlertDialog(
+            onDismissRequest = { languageDialog = false },
+            title = { Text(stringResource(R.string.settings_language)) },
+            text = {
+                Column {
+                    for (option in AppLanguage.entries) {
+                        val selected = option == language
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    languageDialog = false
+                                    viewModel.setLanguage(context.findActivity(), option)
+                                }
+                                .semantics { role = Role.RadioButton }
+                                .padding(vertical = 8.dp),
+                        ) {
+                            RadioButton(selected = selected, onClick = null)
+                            Text(
+                                stringResource(option.labelRes),
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.padding(start = 12.dp),
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { languageDialog = false }) { Text(stringResource(R.string.session_cancel)) }
+            },
+        )
+    }
+
     if (clearDialog) {
         val cache = Formatters.bytes(context, storage?.cacheBytes?.toLong() ?: 0L)
         AlertDialog(
@@ -297,6 +346,15 @@ private fun requestTile(context: Context, service: Class<*>, label: Int, icon: I
         Icon.createWithResource(context, icon),
         context.mainExecutor,
     ) { }
+}
+
+private fun Context.findActivity(): Activity? {
+    var current: Context? = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
+    }
+    return null
 }
 
 private fun openNotificationSettings(context: Context) {

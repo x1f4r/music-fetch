@@ -2,6 +2,7 @@ package app.musicfetch.share
 
 import android.Manifest
 import android.app.Application
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -64,6 +65,7 @@ import app.musicfetch.core.Phase
 import app.musicfetch.core.SegmentKind
 import app.musicfetch.core.Track
 import app.musicfetch.notify.Notifications
+import app.musicfetch.platform.AppLanguageStore
 import app.musicfetch.platform.FileImports
 import app.musicfetch.platform.ListenSource
 import app.musicfetch.platform.ProviderPreference
@@ -202,6 +204,10 @@ class ShareViewModel(app: Application) : AndroidViewModel(app) {
  */
 class ShareIdentifyActivity : ComponentActivity() {
     private val viewModel: ShareViewModel by viewModels()
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLanguageStore.wrapContext(newBase))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()

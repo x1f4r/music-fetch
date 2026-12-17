@@ -18,6 +18,7 @@ import app.musicfetch.appGraph
 import app.musicfetch.core.Phase
 import app.musicfetch.core.SegmentKind
 import app.musicfetch.notify.Notifications
+import app.musicfetch.platform.AppLanguageStore
 import app.musicfetch.ui.common.Formatters
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,6 +41,10 @@ class AnalysisService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var watcher: Job? = null
     private var inForeground = false
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLanguageStore.wrapContext(newBase))
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 

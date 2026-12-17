@@ -29,6 +29,7 @@ struct RootView: View {
                     ToolbarItem { InspectorToggle() }
                 }
         }
+        .id(app.language)
         .frame(minWidth: 900, minHeight: 600)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
             app.windowWidthChanged(width, sidebarShown: columns != .detailOnly)

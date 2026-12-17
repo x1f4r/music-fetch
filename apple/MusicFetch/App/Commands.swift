@@ -15,6 +15,7 @@ struct MusicFetchCommands: Commands {
     }
 
     var body: some Commands {
+        let _ = app.language
         SidebarCommands()
 
         CommandGroup(replacing: .newItem) {
