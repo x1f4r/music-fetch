@@ -330,13 +330,14 @@ export function applyStoredCredentials(apply: (credentials: Credentials) => Prom
 
 /**
  * ACRCloud's host as the core accepts it (`providers::acrcloud::normalize_host`): a bare
- * host name, an `https://` prefix and a trailing slash tolerated. Null when invalid.
+ * host name, an `https://` prefix and a trailing slash tolerated. Null when invalid, also
+ * for a port that is none (the core finds that out only when it connects).
  */
 export function normalizeAcrHost(host: string): string | null {
   let value = host.trim();
   if (value.startsWith('https://')) value = value.slice('https://'.length);
   value = value.replace(/\/+$/, '');
-  const valid = value.length > 0 && value.length <= 253 && /^[A-Za-z0-9.:-]+$/.test(value) && !/^[.:-]/.test(value);
+  const valid = value.length > 0 && value.length <= 253 && /^[A-Za-z0-9.:-]+$/.test(value) && !/^[.:-]/.test(value) && URL.canParse(`https://${value}/`);
   return valid ? value.toLowerCase() : null;
 }
 
