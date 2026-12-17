@@ -154,6 +154,27 @@ struct LiveAnswersTests {
         #expect(listen.shown?.selectedCandidateID == "isrc::TEST2")
     }
 
+    @Test func anAbandonedSessionNeverReachesTheNextOne() async throws {
+        // Each event is already on its way to the main actor when the next hum starts.
+        let late: [SessionEvent] = [
+            .candidates(candidates: DemoFixtures.liveLists[1], isFinal: false),
+            .phase(phase: .matchingMelody, fraction: nil),
+            .canceled,
+        ]
+        for event in late {
+            let (app, old) = try await humming()
+            let listen = app.listen!
+            try await Task.sleep(for: .milliseconds(50))
+            old.emit(event)
+            listen.cancel()
+            listen.start(.hum)
+            try await Task.sleep(for: .milliseconds(100))
+            #expect(listen.stage == .listening, "\(event)")
+            #expect(listen.liveAnswers.isEmpty, "\(event)")
+            listen.cancel()
+        }
+    }
+
     @Test func anEarlyStopByTheEngineEndsCaptureAndShowsTheList() async throws {
         let (app, session) = try await humming()
         let listen = app.listen!

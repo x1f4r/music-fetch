@@ -336,6 +336,9 @@ final class ListenModel {
             for await event in bridge.events {
                 guard let self else { return }
                 model.apply(event)
+                // An event already on its way when the session was abandoned must not
+                // reach the stage: a newer session may be running there.
+                guard self.handle === handle else { continue }
                 self.handleLive(event, model: model)
             }
         }
