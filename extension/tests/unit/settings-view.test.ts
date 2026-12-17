@@ -172,6 +172,18 @@ describe('Settings', () => {
       expect(await screen.findByRole('button', { name: 'Download' })).toBeTruthy();
     });
 
+    it('still shows a running download after a look at another pane', async () => {
+      const { view, engine, platform } = open('app-settings-melody-downloading', 'melody');
+      const pane = (id: SettingsPane) => view.rerender({ props: { engine, platform, component: SettingsView, props: { pane: id, providers: null, narrow: false, onpane: vi.fn() } } });
+      await fireEvent.click(await screen.findByRole('button', { name: 'Download' }));
+      await screen.findByRole('progressbar', { name: 'Melody library' });
+      await pane('general');
+      expect(screen.queryByRole('progressbar')).toBeNull();
+      await pane('melody');
+      expect(await screen.findByRole('progressbar', { name: 'Melody library' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
+    });
+
     it('offers Try again after a failed download', async () => {
       open('app-settings-melody-failed', 'melody');
       await fireEvent.click(await screen.findByRole('button', { name: 'Download' }));

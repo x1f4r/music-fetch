@@ -1,16 +1,21 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { onMount } from 'svelte';
   import { t } from '../../i18n';
   import { settings } from '../../settings/settings';
   import { useSurface } from '../context';
-  import { MelodyController } from './melody.svelte';
+  import type { MelodyController } from './melody.svelte';
   import { mb } from './format';
   import SwitchRow from './SwitchRow.svelte';
 
   /** Settings › Melody (design `app-settings-melody`): the library's five states and "While humming". */
-  const { engine, platform } = useSurface();
+  interface Props {
+    /** Owned by the Settings view: a download goes on, and stays visible, while other panes show. */
+    melody: MelodyController;
+  }
+
+  let { melody }: Props = $props();
+  const { platform } = useSurface();
   const caps = platform.capabilities;
-  const melody = new MelodyController(engine);
   let sungLyrics = $state(false);
   const view = $derived(melody.view);
 
@@ -18,7 +23,6 @@
     sungLyrics = await settings.searchSungLyrics.getValue();
     await melody.start();
   });
-  onDestroy(() => melody.dispose());
 </script>
 
 <h2 class="sr-only">{t('settings.melody')}</h2>

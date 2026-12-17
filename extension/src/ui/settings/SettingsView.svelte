@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import { t, type MessageKey } from '../../i18n';
   import type { ProviderSettings } from '../../settings/settings';
   import { useSurface } from '../context';
@@ -6,6 +7,7 @@
   import AboutPane from './AboutPane.svelte';
   import GeneralPane from './GeneralPane.svelte';
   import ListeningPane from './ListeningPane.svelte';
+  import { MelodyController } from './melody.svelte';
   import MelodyPane from './MelodyPane.svelte';
   import PrivacyPane from './PrivacyPane.svelte';
   import ServicesPane from './ServicesPane.svelte';
@@ -24,8 +26,10 @@
   }
 
   let { pane, providers, narrow, onpane }: Props = $props();
-  const { platform } = useSurface();
+  const { engine, platform } = useSurface();
   const caps = platform.capabilities;
+  const melody = new MelodyController(engine);
+  onDestroy(() => melody.dispose());
 
   const PANES: Record<SettingsPane, { icon: string; label: MessageKey }> = {
     general: { icon: 'ic-gear', label: 'settings.general' },
@@ -58,7 +62,7 @@
       {:else if pane === 'services'}
         <ServicesPane />
       {:else if pane === 'melody'}
-        <MelodyPane />
+        <MelodyPane {melody} />
       {:else if pane === 'storage'}
         <StoragePane />
       {:else if pane === 'privacy'}

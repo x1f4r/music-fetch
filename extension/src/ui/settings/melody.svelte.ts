@@ -72,8 +72,9 @@ export class MelodyController {
     return melodyView(this.status, { downloading: this.downloading, failed: this.failed, check: this.check });
   }
 
+  /** Each time the pane shows. */
   async start(): Promise<void> {
-    this.unsubscribe = this.engine.subscribe({
+    this.unsubscribe ??= this.engine.subscribe({
       sessionEvent: (id, event) => {
         if (id !== this.installId || (typeof event !== 'object' && event !== 'Canceled')) return;
         if (typeof event === 'object' && 'Phase' in event && event.Phase.phase === 'Downloading') this.downloading = event.Phase.fraction ?? 0;
