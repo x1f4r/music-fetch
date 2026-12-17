@@ -382,6 +382,7 @@ final class DemoSessionHost {
         var inspector: Bool?
         var checkGeometry: Bool?
         var listenExpected: Bool?
+        var expect: String?
         var fileName: String?
         var pngBase64: String?
     }
@@ -429,6 +430,9 @@ final class DemoSessionHost {
     @ObservationIgnored private let token: String
     @ObservationIgnored private let portFile: URL
     @ObservationIgnored private var listenFD: Int32 = -1
+    @ObservationIgnored private var positioned = false
+    @ObservationIgnored private var savedOpenSettingsAction: (() -> Void)?
+    @ObservationIgnored private var savedOpenMainWindowAction: (() -> Void)?
 
     static func createIfActive() -> DemoSessionHost? {
         guard let token else { return nil }
@@ -488,7 +492,9 @@ final class DemoSessionHost {
         let portURL = portFile
         Task { @MainActor [weak self] in
             guard let self else { return }
-            await DemoState.waitUntil(timeout: .seconds(10)) { DemoState.mainWindow() != nil }
+            await DemoState.waitUntil(timeout: .seconds(10)) {
+                DemoState.mainWindow() != nil && self.app.openSettingsAction != nil
+            }
             try? Data("\(port)\n".utf8).write(to: portURL, options: .atomic)
             DispatchQueue.global(qos: .userInteractive).async { [weak self] in
                 self?.acceptLoop(listenFD: fd)
@@ -544,7 +550,12 @@ final class DemoSessionHost {
                 let replyBox = Mutex(Data())
                 Task { @MainActor in
                     if let request = try? JSONDecoder().decode(Request.self, from: line) {
-                        let ready = await self.handle(request)
+                        let ready: Ready
+                        if request.cmd == "awaitInteraction" {
+                            ready = await self.handleAwaitInteraction(request)
+                        } else {
+                            ready = await self.handle(request)
+                        }
                         if let encoded = try? JSONEncoder().encode(ready) {
                             replyBox.withLock { $0 = encoded + Data([0x0A]) }
                         }
@@ -616,6 +627,10 @@ final class DemoSessionHost {
 
         // 1. Cleanly tear down the previous state's sheets, alerts, running sessions and Settings window.
         let previous = app
+        let openSettingsAction = previous.openSettingsAction ?? self.savedOpenSettingsAction
+        let openMainWindowAction = previous.openMainWindowAction ?? self.savedOpenMainWindowAction
+        if let openSettingsAction { self.savedOpenSettingsAction = openSettingsAction }
+        if let openMainWindowAction { self.savedOpenMainWindowAction = openMainWindowAction }
         previous.prepareForTermination()
         previous.lyricSearch?.cancel()
         previous.showProviderPanel = false
@@ -623,17 +638,8 @@ final class DemoSessionHost {
         previous.microphonePrePromptSource = nil
         previous.deleteConfirmation = nil
         previous.exportError = nil
-
-        // On macOS 15, destroying NavigationSplitView via .id(generation) while LibraryView's
-        // .searchable toolbar item is mounted crashes AppKit's NSToolbar teardown. Leave
-        // .library and flush one frame first so the search field unmounts cleanly.
-        if previous.route == .library {
-            previous.libraryPath = []
-            previous.library.selection = []
-            previous.route = .listen
-            CATransaction.flush()
-            try? await Task.sleep(for: .milliseconds(16))
-        }
+        previous.libraryPath = []
+        previous.library.selection = []
 
         let mainWindow = DemoState.mainWindow()
         if !isSettings {
@@ -643,9 +649,13 @@ final class DemoSessionHost {
             }
         }
         if let mainWindow {
-            await DemoState.waitUntil(timeout: .milliseconds(600)) {
-                mainWindow.attachedSheet == nil && mainWindow.sheets.isEmpty
-                    && (isSettings || DemoState.settingsWindow(excluding: mainWindow) == nil)
+            if mainWindow.attachedSheet != nil || !mainWindow.sheets.isEmpty
+                || (!isSettings && DemoState.settingsWindow(excluding: mainWindow) != nil)
+            {
+                await DemoState.waitUntil(timeout: .milliseconds(600)) {
+                    mainWindow.attachedSheet == nil && mainWindow.sheets.isEmpty
+                        && (isSettings || DemoState.settingsWindow(excluding: mainWindow) == nil)
+                }
             }
             if let sheet = mainWindow.attachedSheet {
                 mainWindow.endSheet(sheet)
@@ -655,7 +665,7 @@ final class DemoSessionHost {
             }
         }
 
-        // 2. Apply appearance & window frame before mounting the fresh SwiftUI root.
+        // 2. Apply appearance & window frame before mounting the fresh AppModel.
         let targetAppearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         if NSApp.appearance?.name != targetAppearance?.name {
             NSApp.appearance = targetAppearance
@@ -666,20 +676,25 @@ final class DemoSessionHost {
                 mainWindow.appearance = targetAppearance
             }
             let curSize = mainWindow.frame.size
-            if abs(curSize.width - CGFloat(width)) > 1 || abs(curSize.height - CGFloat(height)) > 1 {
-                NSAnimationContext.beginGrouping()
-                NSAnimationContext.current.duration = 0
-                mainWindow.setContentSize(NSSize(width: width, height: height))
-                NSAnimationContext.endGrouping()
+            let needsResize = abs(curSize.width - CGFloat(width)) > 1 || abs(curSize.height - CGFloat(height)) > 1
+            if needsResize || !positioned {
+                if needsResize {
+                    NSAnimationContext.beginGrouping()
+                    NSAnimationContext.current.duration = 0
+                    mainWindow.setContentSize(NSSize(width: width, height: height))
+                    NSAnimationContext.endGrouping()
+                }
                 if let screen = mainWindow.screen ?? NSScreen.main {
                     mainWindow.setFrameTopLeftPoint(NSPoint(x: screen.visibleFrame.minX + 16, y: screen.visibleFrame.maxY - 16))
                 }
+                positioned = true
             }
             NSApp.activate()
             mainWindow.orderFrontRegardless()
         }
 
-        // 3. Build a brand-new AppModel and remount RootView (.id(generation)) so zero state leaks.
+        // 3. Build a brand-new AppModel, preserve scene actions, and start it directly while
+        // keeping NavigationSplitView/NSToolbar mounted for fast in-place updates.
         var demo = DemoState(name: state)
         demo.windowSize = CGSize(width: width, height: height)
         demo.appearance = dark ? "dark" : "light"
@@ -688,11 +703,14 @@ final class DemoSessionHost {
         demo.inspector = inspector
 
         let next = AppModel(demo: demo)
+        next.openSettingsAction = openSettingsAction
+        next.openMainWindowAction = openMainWindowAction
+        next.windowWidthChanged(CGFloat(width), sidebarShown: true)
         app = next
         generation += 1
 
-        // 4. Wait until RootView's `.task` finishes `next.start()` and sets `demoReady = true`.
-        await DemoState.waitUntil(timeout: .seconds(20)) { next.demoReady }
+        // 4. Start the new AppModel directly (RootView stays mounted without re-running .task).
+        await next.start()
         CATransaction.flush()
         try? await Task.sleep(for: .milliseconds(16))
 
@@ -742,6 +760,51 @@ final class DemoSessionHost {
             violations: violations,
             geometryBase64: geometryBase64
         )
+    }
+
+    private func handleAwaitInteraction(_ request: Request) async -> Ready {
+        let expect = request.expect ?? ""
+        let mainWindow = DemoState.mainWindow()
+        let satisfied: () -> Bool = {
+            let current = self.app
+            switch expect {
+            case "stage":
+                let noBack = mainWindow.map { ToolbarGeometry(window: $0).viewFrame(identifier: "mf.backToStage") == nil } ?? true
+                return current.listen.shown == nil && current.listen.stage == .idle && noBack
+            case "noMatch-hum":
+                return current.listen.stage == .idle && current.listen.source == .hum
+            case "hum-answers-chosen":
+                return current.listen.shown != nil && current.listen.liveAnswers.isEmpty && current.listen.stage == .idle
+            case "speechPrePrompt-notNow":
+                return current.listen.stage == .listening && current.listen.voicedSeconds >= 1
+            case "library-selection-pinned":
+                let targets = current.targetSessionIDs
+                return !targets.isEmpty && current.library.allPinned(targets)
+            default:
+                return true
+            }
+        }
+        await DemoState.waitUntil(timeout: .seconds(6), satisfied)
+        let ok = satisfied()
+        if let mainWindow {
+            await DemoState.settleWindow(mainWindow, expectedSize: nil)
+        }
+        CATransaction.flush()
+        try? await Task.sleep(for: .milliseconds(16))
+        var framePayload: RectPayload?
+        if let mainWindow, let primaryScreen = NSScreen.screens.first ?? mainWindow.screen ?? NSScreen.main {
+            let f = mainWindow.frame
+            let s = primaryScreen.frame
+            framePayload = RectPayload(
+                x: f.minX - s.minX,
+                y: f.minY - s.minY,
+                width: f.width,
+                height: f.height,
+                screenWidth: s.width,
+                screenHeight: s.height
+            )
+        }
+        return Ready(seq: request.seq, isSettings: false, timedOut: !ok, windowFrame: framePayload)
     }
 }
 #endif

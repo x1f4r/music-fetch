@@ -78,8 +78,11 @@ final class ScreenshotTests: XCTestCase {
         defer { session.close() }
         var switchTime: TimeInterval = 0
         var grabTime: TimeInterval = 0
+        var slowest: [(TimeInterval, String)] = []
         for (state, variant) in orderedPairs {
+            let s0 = Date()
             capture(state, variant, in: session, switchTime: &switchTime, grabTime: &grabTime)
+            slowest.append((Date().timeIntervalSince(s0), "\(state)/\(variant.name)"))
             if session.consecutiveTimeouts >= 3 {
                 XCTFail("Aborting testStates after \(session.consecutiveTimeouts) consecutive timeouts")
                 return
@@ -88,20 +91,23 @@ final class ScreenshotTests: XCTestCase {
         let t0 = Date()
         session.flushSaves()
         let flushTime = Date().timeIntervalSince(t0)
-        print(String(format: "timing: testStates=%d switch=%.2fs grab=%.2fs flush=%.2fs", orderedPairs.count, switchTime, grabTime, flushTime))
+        let top5 = slowest.sorted { $0.0 > $1.0 }.prefix(5).map { String(format: "%@=%.2fs", $0.1, $0.0) }.joined(separator: " ")
+        print(String(format: "timing: testStates=%d switch=%.2fs grab=%.2fs flush=%.2fs top=[%@]", orderedPairs.count, switchTime, grabTime, flushTime, top5))
     }
 
     /// Menus, hover, method switching and back navigation, driven like a person would.
     func testInteractions() throws {
+        let tStart = Date()
         let session = DemoSessionClient()
         defer { session.close() }
+        var windowReady = false
         for variant in Variant.pair {
             if session.consecutiveTimeouts >= 3 {
                 XCTFail("Aborting testInteractions after \(session.consecutiveTimeouts) consecutive timeouts")
                 return
             }
             // The Listen split button's method menu.
-            run("result", variant, in: session) { app, window, _ in
+            run("result", variant, in: session, windowReady: &windowReady) { app, window, _ in
                 let toolbar = window.toolbars.firstMatch
                 let chevron = toolbar.menuButtons["chevron.down"].firstMatch
                 if chevron.exists {
@@ -122,78 +128,66 @@ final class ScreenshotTests: XCTestCase {
                 XCTAssertTrue(menuItem.waitForExistence(timeout: 3), "listen-menu \(variant.name): method menu did not open")
                 self.saveScreen("listen-menu", variant, in: session)
                 app.typeKey(.escape, modifierFlags: [])
-                _ = self.waitUntil(timeout: 2) { !menuItem.exists }
             }
             // Back from a result to the stage.
-            run("result", variant, in: session) { _, window, frame in
+            run("result", variant, in: session, windowReady: &windowReady) { _, window, frame in
                 let back = window.toolbars.firstMatch.buttons["mf.backToStage"].firstMatch
                 XCTAssertTrue(back.waitForExistence(timeout: 3), "result \(variant.name): no back button")
                 back.click()
-                let listenBtn = window.buttons["mf.listenButton"].firstMatch
-                XCTAssertTrue(listenBtn.waitForExistence(timeout: 3),
-                              "result \(variant.name): back did not show the stage")
-                XCTAssertTrue(self.waitUntil(timeout: 3) { !back.exists },
-                              "result \(variant.name): back button stayed visible")
-                self.saveWindow(frame, fallback: window, "result-back", variant, in: session)
+                let settled = session.awaitInteraction(expect: "stage")
+                XCTAssertNotNil(settled, "result \(variant.name): back did not return to the stage")
+                self.saveWindow(settled?.windowFrame ?? frame, fallback: window, "result-back", variant, in: session)
             }
             // The sidebar's Listen row returns to the stage too.
-            run("result", variant, in: session) { _, window, frame in
-                let back = window.toolbars.firstMatch.buttons["mf.backToStage"].firstMatch
+            run("result", variant, in: session, windowReady: &windowReady) { _, window, frame in
                 let row = window.outlines.firstMatch.descendants(matching: .any).matching(identifier: "mf.sidebar.listen").firstMatch
                 let target = row.exists ? row : self.element("mf.sidebar.listen", in: window)
                 XCTAssertTrue(target.exists, "result \(variant.name): no Listen row in the sidebar")
                 if target.exists { target.click() }
-                XCTAssertTrue(window.buttons["mf.listenButton"].firstMatch.waitForExistence(timeout: 3),
-                              "result \(variant.name): the sidebar's Listen row did not show the stage")
-                XCTAssertTrue(self.waitUntil(timeout: 3) { !back.exists },
-                              "result \(variant.name): back button stayed visible after sidebar Listen")
-                self.saveWindow(frame, fallback: window, "result-sidebar-listen", variant, in: session)
+                let settled = session.awaitInteraction(expect: "stage")
+                XCTAssertNotNil(settled, "result \(variant.name): the sidebar's Listen row did not return to the stage")
+                self.saveWindow(settled?.windowFrame ?? frame, fallback: window, "result-sidebar-listen", variant, in: session)
             }
             // After no match, a source toggle switches the method without listening.
-            run("noMatch", variant, in: session) { _, window, frame in
+            run("noMatch", variant, in: session, windowReady: &windowReady) { _, window, frame in
                 let hum = self.element("mf.source.hum", in: window)
-                let tryAgain = window.buttons["mf.action.tryAgain"].firstMatch
                 XCTAssertTrue(hum.waitForExistence(timeout: 3), "noMatch \(variant.name): no Hum toggle")
                 hum.click()
-                XCTAssertTrue(self.waitUntil(timeout: 3) { !tryAgain.exists && (hum.isSelected || (hum.value as? Int) == 1) },
-                              "noMatch \(variant.name): Hum toggle did not clear noMatch")
-                self.saveWindow(frame, fallback: window, "noMatch-hum", variant, in: session)
+                let settled = session.awaitInteraction(expect: "noMatch-hum")
+                XCTAssertNotNil(settled, "noMatch \(variant.name): Hum toggle did not clear noMatch")
+                self.saveWindow(settled?.windowFrame ?? frame, fallback: window, "noMatch-hum", variant, in: session)
             }
             // Clicking a live answer while humming stops and selects it in the final list.
-            run("hum-answers", variant, in: session) { _, window, frame in
+            run("hum-answers", variant, in: session, windowReady: &windowReady) { _, window, frame in
                 let answer = window.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Dancing Queen")).firstMatch
                 XCTAssertTrue(answer.waitForExistence(timeout: 5), "hum-answers \(variant.name): no live answer")
                 guard answer.exists else { return }
                 answer.click()
-                XCTAssertTrue(window.buttons["mf.humAgain"].firstMatch.waitForExistence(timeout: 6),
-                              "hum-answers \(variant.name): the final list did not appear")
-                _ = self.waitUntil(timeout: 3) { !answer.exists }
-                self.saveWindow(frame, fallback: window, "hum-answers-chosen", variant, in: session)
+                let settled = session.awaitInteraction(expect: "hum-answers-chosen")
+                XCTAssertNotNil(settled, "hum-answers \(variant.name): the final list did not appear")
+                self.saveWindow(settled?.windowFrame ?? frame, fallback: window, "hum-answers-chosen", variant, in: session)
             }
             // "Not Now" on the speech explanation hums without words.
-            run("speechPrePrompt", variant, in: session) { _, window, frame in
+            run("speechPrePrompt", variant, in: session, windowReady: &windowReady) { _, window, frame in
                 let notNow = window.buttons["mf.action.skipSpeech"].firstMatch
                 XCTAssertTrue(notNow.waitForExistence(timeout: 3), "speechPrePrompt \(variant.name): no Not Now")
                 guard notNow.exists else { return }
                 notNow.click()
-                let keepGoing = window.staticTexts["Keep going"].firstMatch
-                XCTAssertTrue(keepGoing.waitForExistence(timeout: 5),
-                              "speechPrePrompt \(variant.name): humming did not start after Not Now")
-                XCTAssertTrue(self.waitUntil(timeout: 3) { !notNow.exists },
-                              "speechPrePrompt \(variant.name): Not Now remained visible")
-                self.saveWindow(frame, fallback: window, "speechPrePrompt-notNow", variant, in: session)
+                let settled = session.awaitInteraction(expect: "speechPrePrompt-notNow")
+                XCTAssertNotNil(settled, "speechPrePrompt \(variant.name): humming did not start after Not Now")
+                self.saveWindow(settled?.windowFrame ?? frame, fallback: window, "speechPrePrompt-notNow", variant, in: session)
             }
             // ⌘⇧P pins the whole selection. (Synthetic hover and right clicks don't reach
             // list rows on the runners, so row hover and context menus aren't shot.)
-            run("library-selection", variant, in: session) { app, window, frame in
-                let pin = window.toolbars.firstMatch.buttons["mf.pin"].firstMatch
+            run("library-selection", variant, in: session, windowReady: &windowReady) { app, window, frame in
                 app.typeKey("p", modifierFlags: [.command, .shift])
-                XCTAssertTrue(self.waitUntil(timeout: 3) { pin.exists && pin.label == "Unpin" },
-                              "library-selection \(variant.name): ⌘⇧P did not pin selection")
-                self.saveWindow(frame, fallback: window, "library-selection-pinned", variant, in: session)
+                let settled = session.awaitInteraction(expect: "library-selection-pinned")
+                XCTAssertNotNil(settled, "library-selection \(variant.name): ⌘⇧P did not pin selection")
+                self.saveWindow(settled?.windowFrame ?? frame, fallback: window, "library-selection-pinned", variant, in: session)
             }
         }
         session.flushSaves()
+        print(String(format: "timing: testInteractions=%.2fs", Date().timeIntervalSince(tStart)))
     }
 
     // MARK: - Running states
@@ -383,6 +377,40 @@ final class ScreenshotTests: XCTestCase {
             return response
         }
 
+        func awaitInteraction(expect: String) -> ReadyResponse? {
+            guard ensureConnected() else { return nil }
+            seq += 1
+            let payload: [String: Any] = [
+                "cmd": "awaitInteraction",
+                "seq": seq,
+                "expect": expect,
+            ]
+            guard var data = try? JSONSerialization.data(withJSONObject: payload) else { return nil }
+            data.append(0x0A)
+            guard writeAll(fd: sockFD, data: data) else {
+                resetSocket()
+                return nil
+            }
+            var chunk = [UInt8](repeating: 0, count: 4096)
+            while recvBuffer.firstIndex(of: 0x0A) == nil {
+                let n = Darwin.read(sockFD, &chunk, chunk.count)
+                if n <= 0 {
+                    resetSocket()
+                    return nil
+                }
+                recvBuffer.append(contentsOf: chunk[0..<n])
+            }
+            guard let newline = recvBuffer.firstIndex(of: 0x0A) else { return nil }
+            let line = recvBuffer.prefix(upTo: newline)
+            recvBuffer.removeSubrange(...newline)
+            guard let response = try? JSONDecoder().decode(ReadyResponse.self, from: line),
+                response.seq == seq, response.timedOut != true
+            else {
+                return nil
+            }
+            return response
+        }
+
         /// Encodes and streams a cropped CGImage over the background binary saver channel
         /// so PNG compression runs in parallel with the next state switch.
         func enqueueSave(image: CGImage, fileName: String) {
@@ -473,6 +501,7 @@ final class ScreenshotTests: XCTestCase {
         _ state: String,
         _ variant: Variant,
         in session: DemoSessionClient,
+        windowReady: inout Bool,
         _ body: (XCUIApplication, XCUIElement, RectPayload?) -> Void
     ) {
         guard let ready = session.switchTo(state, variant, checkGeometry: false, listenExpected: false) else {
@@ -480,9 +509,12 @@ final class ScreenshotTests: XCTestCase {
             return
         }
         let window = session.app.windows.firstMatch
-        guard window.waitForExistence(timeout: 5) else {
-            XCTFail("\(state) \(variant.name): no window")
-            return
+        if !windowReady {
+            guard window.waitForExistence(timeout: 5) else {
+                XCTFail("\(state) \(variant.name): no window")
+                return
+            }
+            windowReady = true
         }
         body(session.app, window, ready.windowFrame)
     }

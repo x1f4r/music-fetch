@@ -99,10 +99,12 @@ private struct DemoRootHostView: View {
     var session: DemoSessionHost
 
     var body: some View {
+        // Keep NavigationSplitView and NSToolbar mounted across state switches while
+        // swapping in a fresh AppModel via the environment so AppKit doesn't rebuild
+        // the split view and replay toolbar insertion animations 72 times.
         RootView()
             .environment(session.app)
             .environment(\.locale, session.app.locale)
-            .id(session.generation)
     }
 }
 
