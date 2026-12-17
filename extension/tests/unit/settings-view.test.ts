@@ -114,6 +114,20 @@ describe('Settings', () => {
       expect((await settings.providerChecks.getValue()).audd).toBeUndefined();
     });
 
+    it('shows the check and drops the typed keys as soon as changed keys are stored', async () => {
+      let answer!: (result: { state: 'ok' }) => void;
+      const checkProvider = vi.fn(() => new Promise<{ state: 'ok' }>((done) => (answer = done)));
+      open('app-settings-services-set', 'services', { checkProvider });
+      const audd = (await screen.findByRole('heading', { name: 'AudD' })).closest('section')!;
+      await fireEvent.click(await within(audd).findByRole('button', { name: 'Change' }));
+      await fireEvent.input(within(audd).getByLabelText('API token'), { target: { value: 'token-456' } });
+      await fireEvent.click(within(audd).getByRole('button', { name: 'Save and check' }));
+      expect(await within(audd).findByText('Checking')).toBeTruthy();
+      expect(audd.querySelector('input')).toBeNull();
+      answer({ state: 'ok' });
+      expect(await within(audd).findByText('Works. AudD accepted the keys.')).toBeTruthy();
+    });
+
     it('flags a host that is not one', async () => {
       const checkProvider = vi.fn(async () => ({ state: 'ok' as const }));
       open('app-settings-services', 'services', { checkProvider });

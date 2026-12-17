@@ -87,15 +87,15 @@
   function save(event: SubmitEvent) {
     event.preventDefault();
     if (!complete) return;
-    // No await before this call: the host permission request needs the click.
-    const done = id === 'audd' ? services.save('audd', { token }) : services.save(id, { host, accessKey, accessSecret });
-    void done.then(() => {
-      // Typed keys leave the page as soon as they are stored.
+    const stored = () => {
+      // Typed keys leave the page as soon as they are stored; the status line takes over.
       accessKey = '';
       accessSecret = '';
       token = '';
-      if (services.summary[id].set) cancel();
-    });
+      cancel();
+    };
+    // No await before this call: the host permission request needs the click.
+    void (id === 'audd' ? services.save('audd', { token }, stored) : services.save(id, { host, accessKey, accessSecret }, stored));
   }
 </script>
 

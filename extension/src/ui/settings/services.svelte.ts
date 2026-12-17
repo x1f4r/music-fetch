@@ -61,9 +61,10 @@ export class ServicesController {
 
   /**
    * "Save and check", called straight from the click: the permission request starts
-   * before anything is awaited (both browsers need the user gesture).
+   * before anything is awaited (both browsers need the user gesture). `stored` is called
+   * once the keys are in the vault, before the browser's question and the check are answered.
    */
-  save<K extends ProviderId>(id: K, keys: ProviderKeys[K]): Promise<void> {
+  save<K extends ProviderId>(id: K, keys: ProviderKeys[K], stored?: () => void): Promise<void> {
     const url = this.permissionUrl(id, keys);
     if (!url) {
       // The form says so; nothing was stored, so nothing to remember.
@@ -71,13 +72,14 @@ export class ServicesController {
       return Promise.resolve();
     }
     const granted = this.deps.requestHost(url);
-    return this.finishSave(id, keys, granted);
+    return this.finishSave(id, keys, granted, stored);
   }
 
-  private async finishSave<K extends ProviderId>(id: K, keys: ProviderKeys[K], granted: Promise<boolean>): Promise<void> {
+  private async finishSave<K extends ProviderId>(id: K, keys: ProviderKeys[K], granted: Promise<boolean>, stored?: () => void): Promise<void> {
     const normalized = id === 'audd' ? keys : ({ ...(keys as ProviderKeys['acr']), host: normalizeAcrHost((keys as ProviderKeys['acr']).host) ?? '' } as ProviderKeys[K]);
     await saveProviderKeys(id, normalized);
     await this.reload();
+    stored?.();
     if (!(await granted.catch(() => false))) {
       this.setCheck(id, { state: 'permission', at: this.now() });
       return;
