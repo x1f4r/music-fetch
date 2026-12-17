@@ -928,8 +928,15 @@ pub(crate) async fn enrich(ctx: &SessionCtx, candidates: Vec<Candidate>) -> Vec<
         }
         identity::refresh_identity(&mut track);
         candidate.track = track;
-        if !out.iter().any(|c| identity::same_track(&c.track, &candidate.track)) {
-            out.push(candidate);
+        match out.iter_mut().find(|c| identity::same_track(&c.track, &candidate.track)) {
+            // Apps find a live answer again by its melody-index id, so the kept one takes it.
+            Some(kept) => {
+                for (key, value) in candidate.track.ids {
+                    kept.track.ids.entry(key).or_insert(value);
+                }
+                identity::refresh_identity(&mut kept.track);
+            }
+            None => out.push(candidate),
         }
     }
     out
