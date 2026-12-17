@@ -178,14 +178,13 @@ fn file_peaks_match_memory_peaks() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// Best alignment of a reference: score, warp, offset in frames, query span.
+type Alignment = (u32, Warp, f32, (u32, u32));
+
 /// The search as first written (a hash map per vote, spans recomputed per
 /// reference): the optimized one must find the same scores, and the same
 /// alignment wherever the best one is unique.
-fn reference_search(
-    peaks_by_ref: &[Vec<Peak>],
-    query: &[Peak],
-    warps: &[Warp],
-) -> Vec<Option<(u32, Warp, f32, (u32, u32))>> {
+fn reference_search(peaks_by_ref: &[Vec<Peak>], query: &[Peak], warps: &[Warp]) -> Vec<Option<Alignment>> {
     use super::hash::landmarks;
     let mut postings: HashMap<u32, Vec<(u32, f32)>> = HashMap::new();
     let mut frames = Vec::new();
@@ -285,9 +284,9 @@ fn optimized_search_finds_what_the_plain_one_does() {
     let w = warps(0.04, 0.005);
     let found = index.search(&mix, &w);
     let expected = reference_search(&refs, &mix, &w);
-    for r in 0..2 {
+    for (r, best) in expected.iter().enumerate().take(2) {
         let m = found.iter().find(|m| m.reference == r).unwrap();
-        let (score, warp, offset, span) = expected[r].unwrap();
+        let (score, warp, offset, span) = best.unwrap();
         assert_eq!((m.score, m.warp, m.span), (score, warp, span), "reference {r}");
         assert!((m.offset_frames - offset).abs() < 1e-3, "reference {r}");
         assert!(m.is_confident(&MatchOptions { min_lead: 0.0, ..MatchOptions::default() }), "{m:?}");
