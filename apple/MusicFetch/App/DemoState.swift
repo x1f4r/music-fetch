@@ -219,7 +219,14 @@ nonisolated struct DemoState: Sendable {
                 await Self.waitUntil(timeout: .seconds(5)) { app.settings.storage != nil }
             }
             CATransaction.flush()
-            try? await Task.sleep(for: .milliseconds(32))
+            try? await Task.sleep(for: .milliseconds(20))
+            if let settingsWin = Self.settingsWindow(excluding: mainWindow),
+                let fit = settingsWin.contentView?.fittingSize,
+                fit.width > 100, fit.height > 100,
+                settingsWin.contentRect(forFrameRect: settingsWin.frame).height > fit.height + 20
+            {
+                settingsWin.setContentSize(NSSize(width: settingsWin.contentRect(forFrameRect: settingsWin.frame).width, height: fit.height))
+            }
         }
         if !isTest {
             await waitForStateCondition(app, mainWindow: mainWindow)
@@ -309,8 +316,8 @@ nonisolated struct DemoState: Sendable {
         }
     }
 
-    /// Waits until layout, toolbar geometry, sheet frames and finite CoreAnimation transitions
-    /// have stopped changing across consecutive display ticks.
+    /// Waits until layout, window size, sheet frames and toolbar geometry have stopped
+    /// changing across consecutive flushed frames.
     @MainActor
     static func settleWindow(_ window: NSWindow, expectedSize: CGSize?) async {
         var lastSignature = ""
@@ -329,9 +336,6 @@ nonisolated struct DemoState: Sendable {
                 sizeOK = window.frame.width > 100 && window.frame.height > 100
             }
 
-            let animating = hasFiniteAnimations(in: window.contentView?.superview?.layer)
-                || hasFiniteAnimations(in: window.attachedSheet?.contentView?.superview?.layer)
-
             var sig = "\(Int(window.frame.width))x\(Int(window.frame.height))"
             if let sheet = window.attachedSheet {
                 sig += "|S:\(Int(sheet.frame.minX)),\(Int(sheet.frame.minY)),\(Int(sheet.frame.width))x\(Int(sheet.frame.height))"
@@ -340,35 +344,15 @@ nonisolated struct DemoState: Sendable {
             sig += "|T:" + ToolbarGeometry(window: window).signature
             #endif
 
-            if sizeOK && !animating && sig == lastSignature {
+            if sizeOK && sig == lastSignature {
                 stableFrames += 1
                 if stableFrames >= 2 { return }
             } else {
                 stableFrames = 0
                 lastSignature = sig
             }
-            try? await Task.sleep(for: .milliseconds(16))
+            try? await Task.sleep(for: .milliseconds(10))
         }
-    }
-
-    @MainActor
-    private static func hasFiniteAnimations(in layer: CALayer?) -> Bool {
-        guard let layer else { return false }
-        if let keys = layer.animationKeys() {
-            for key in keys {
-                if let animation = layer.animation(forKey: key),
-                    !animation.repeatCount.isInfinite, animation.repeatCount <= 10, animation.duration < 10
-                {
-                    return true
-                }
-            }
-        }
-        if let sublayers = layer.sublayers {
-            for sub in sublayers where hasFiniteAnimations(in: sub) {
-                return true
-            }
-        }
-        return false
     }
 }
 
@@ -526,18 +510,25 @@ final class DemoSessionHost {
                 if errno == EINTR { continue }
                 break
             }
-            handleClient(fd: clientFD)
-            close(clientFD)
+            DispatchQueue.global(qos: .userInteractive).async { [weak self] in
+                self?.handleClient(fd: clientFD)
+                close(clientFD)
+            }
         }
     }
 
     nonisolated private func handleClient(fd: Int32) {
-        var buffer = Data()
+        // First byte selects protocol: 'B' = raw binary PNG saver stream (never touches MainActor),
+        // otherwise newline-delimited JSON control channel.
+        var firstByte: UInt8 = 0
+        guard read(fd, &firstByte, 1) == 1 else { return }
+        if firstByte == 0x42 { // 'B'
+            handleBinarySaveClient(fd: fd)
+            return
+        }
+        var buffer = Data([firstByte])
         var chunk = [UInt8](repeating: 0, count: 65536)
         while true {
-            let n = read(fd, &chunk, chunk.count)
-            if n <= 0 { break }
-            buffer.append(contentsOf: chunk[0..<n])
             while let newline = buffer.firstIndex(of: 0x0A) {
                 let line = Data(buffer.prefix(upTo: newline))
                 buffer.removeSubrange(...newline)
@@ -546,17 +537,7 @@ final class DemoSessionHost {
                 let replyBox = Mutex(Data())
                 Task { @MainActor in
                     if let request = try? JSONDecoder().decode(Request.self, from: line) {
-                        let ready: Ready
-                        if request.cmd == "savePng" {
-                            if let outDir = Self.shotsOutDir, let name = request.fileName, let b64 = request.pngBase64,
-                                let png = Data(base64Encoded: b64)
-                            {
-                                try? png.write(to: outDir.appending(path: name), options: .atomic)
-                            }
-                            ready = Ready(seq: request.seq, isSettings: false, timedOut: false)
-                        } else {
-                            ready = await self.handle(request)
-                        }
+                        let ready = await self.handle(request)
                         if let encoded = try? JSONEncoder().encode(ready) {
                             replyBox.withLock { $0 = encoded + Data([0x0A]) }
                         }
@@ -574,6 +555,45 @@ final class DemoSessionHost {
                         sent += w
                     }
                 }
+            }
+            let n = read(fd, &chunk, chunk.count)
+            if n <= 0 { break }
+            buffer.append(contentsOf: chunk[0..<n])
+        }
+    }
+
+    nonisolated private func readExact(fd: Int32, count: Int) -> Data? {
+        var data = Data(count: count)
+        let ok: Bool = data.withUnsafeMutableBytes { raw in
+            guard let base = raw.baseAddress else { return false }
+            var got = 0
+            while got < count {
+                let n = read(fd, base.advanced(by: got), count - got)
+                if n <= 0 { return false }
+                got += n
+            }
+            return true
+        }
+        return ok ? data : nil
+    }
+
+    nonisolated private func handleBinarySaveClient(fd: Int32) {
+        while let header = readExact(fd: fd, count: 8) {
+            let nameLen = Int(header.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 0, as: UInt32.self).bigEndian })
+            let dataLen = Int(header.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 4, as: UInt32.self).bigEndian })
+            if nameLen == 0 && dataLen == 0 {
+                // Flush acknowledgement: all preceding files are written to disk.
+                var ack: UInt8 = 0x4F // 'O'
+                _ = write(fd, &ack, 1)
+                continue
+            }
+            guard nameLen > 0, nameLen < 4096, dataLen > 0, dataLen < 64 * 1024 * 1024,
+                let nameBytes = readExact(fd: fd, count: nameLen),
+                let pngBytes = readExact(fd: fd, count: dataLen),
+                let name = String(data: nameBytes, encoding: .utf8)
+            else { break }
+            if let outDir = Self.shotsOutDir {
+                try? pngBytes.write(to: outDir.appending(path: name), options: .atomic)
             }
         }
     }
@@ -630,12 +650,23 @@ final class DemoSessionHost {
 
         // 2. Apply appearance & window frame before mounting the fresh SwiftUI root.
         let targetAppearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        NSApp.appearance = targetAppearance
+        if NSApp.appearance?.name != targetAppearance?.name {
+            NSApp.appearance = targetAppearance
+        }
         if let mainWindow {
-            mainWindow.appearance = targetAppearance
-            mainWindow.setContentSize(NSSize(width: width, height: height))
-            if let screen = mainWindow.screen ?? NSScreen.main {
-                mainWindow.setFrameTopLeftPoint(NSPoint(x: screen.visibleFrame.minX + 16, y: screen.visibleFrame.maxY - 16))
+            mainWindow.animationBehavior = .none
+            if mainWindow.appearance?.name != targetAppearance?.name {
+                mainWindow.appearance = targetAppearance
+            }
+            let curSize = mainWindow.contentRect(forFrameRect: mainWindow.frame).size
+            if abs(curSize.width - CGFloat(width)) > 1 || abs(curSize.height - CGFloat(height)) > 1 {
+                NSAnimationContext.beginGrouping()
+                NSAnimationContext.current.duration = 0
+                mainWindow.setContentSize(NSSize(width: width, height: height))
+                NSAnimationContext.endGrouping()
+                if let screen = mainWindow.screen ?? NSScreen.main {
+                    mainWindow.setFrameTopLeftPoint(NSPoint(x: screen.visibleFrame.minX + 16, y: screen.visibleFrame.maxY - 16))
+                }
             }
             NSApp.activate()
             mainWindow.orderFrontRegardless()

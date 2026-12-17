@@ -295,6 +295,22 @@ jobs:
             apple/MusicFetchCore/Sources/MusicFetchCore/MusicFetchCore.swift
             apple/MusicFetchCore/rust-crates.json
           key: apple-core-universal-v1-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**', 'core/vendor/**', 'scripts/build-core-apple.sh', 'scripts/lib/rust-env.sh') }}
+      - name: Restore Apple core cache timestamps
+        if: steps.apple-core-cache.outputs.cache-hit == 'true'
+        run: |
+          ts="$(git log -1 --format=%ct -- core scripts/build-core-apple.sh scripts/lib/rust-env.sh)"
+          python3 -c '
+          import os, sys
+          ts = int(sys.argv[1])
+          for root in ["apple/MusicFetchCore/MfCoreFFI.xcframework", "apple/MusicFetchCore/Sources/MusicFetchCore/MusicFetchCore.swift", "apple/MusicFetchCore/rust-crates.json"]:
+              if os.path.isfile(root):
+                  os.utime(root, (ts, ts))
+              elif os.path.isdir(root):
+                  for dp, _, fns in os.walk(root):
+                      os.utime(dp, (ts, ts))
+                      for fn in fns:
+                          os.utime(os.path.join(dp, fn), (ts, ts))
+          ' "$ts"
       - uses: ./.github/actions/setup-rust
         if: steps.apple-core-cache.outputs.cache-hit != 'true'
         with:

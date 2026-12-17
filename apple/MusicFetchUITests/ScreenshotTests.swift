@@ -1,5 +1,7 @@
 import AppKit
 import Darwin
+import ImageIO
+import UniformTypeIdentifiers
 import XCTest
 
 /// Screenshots of every demo state (`-MFDemoState`) at several window sizes in light and
@@ -29,8 +31,8 @@ final class ScreenshotTests: XCTestCase {
     static let fullStates = ["idle", "result", "candidates", "mix", "library", "library-selection", "session", "noMatch"]
     static let pairStates = [
         "listening", "hum", "hum-answers", "matching", "collection", "failed", "micDenied", "prePrompt", "captureSilent",
-        "providers", "lyrics", "melodyPrompt", "library-pinned", "settings-general", "settings-melody", "candidates-unsure",
-        "speechPrePrompt", "settings-melody-speech-off", "settings-melody-model", "settings-storage",
+        "providers", "lyrics", "melodyPrompt", "library-pinned", "candidates-unsure", "speechPrePrompt",
+        "settings-general", "settings-storage", "settings-melody", "settings-melody-speech-off", "settings-melody-model",
     ]
     /// The idle stage hides the toolbar Listen button (the big button is the same action).
     static let statesWithoutToolbarListen: Set<String> = [
@@ -55,18 +57,31 @@ final class ScreenshotTests: XCTestCase {
 
     func testStates() throws {
         let only = ProcessInfo.processInfo.environment["MF_SHOT_STATES"].map { Set($0.split(separator: ",").map(String.init)) }
-        let plan = Self.fullStates.map { ($0, Variant.all) } + Self.pairStates.map { ($0, Variant.pair) }
+        // Group by variant so the app only changes window size / light-dark 3 times
+        // instead of 32 resizes and 68 appearance switches.
+        let orderedPairs: [(String, Variant)] = [
+            Variant.regular, Variant.regularDark, Variant.narrow, Variant.wide,
+        ].flatMap { variant -> [(String, Variant)] in
+            let states = (variant.name == Variant.regular.name || variant.name == Variant.regularDark.name)
+                ? (Self.fullStates + Self.pairStates)
+                : Self.fullStates
+            return states.filter { only?.contains($0) ?? true }.map { ($0, variant) }
+        }
         let session = DemoSessionClient()
         defer { session.close() }
-        for (state, variants) in plan where only?.contains(state) ?? true {
-            for variant in variants {
-                capture(state, variant, in: session)
-                if session.consecutiveTimeouts >= 3 {
-                    XCTFail("Aborting testStates after \(session.consecutiveTimeouts) consecutive timeouts")
-                    return
-                }
+        var switchTime: TimeInterval = 0
+        var grabTime: TimeInterval = 0
+        for (state, variant) in orderedPairs {
+            capture(state, variant, in: session, switchTime: &switchTime, grabTime: &grabTime)
+            if session.consecutiveTimeouts >= 3 {
+                XCTFail("Aborting testStates after \(session.consecutiveTimeouts) consecutive timeouts")
+                return
             }
         }
+        let t0 = Date()
+        session.flushSaves()
+        let flushTime = Date().timeIntervalSince(t0)
+        print(String(format: "timing: testStates=%d switch=%.2fs grab=%.2fs flush=%.2fs", orderedPairs.count, switchTime, grabTime, flushTime))
     }
 
     /// Menus, hover, method switching and back navigation, driven like a person would.
@@ -129,7 +144,7 @@ final class ScreenshotTests: XCTestCase {
             }
             // After no match, a source toggle switches the method without listening.
             run("noMatch", variant, in: session) { _, window, frame in
-                let hum = window.buttons["mf.source.hum"].firstMatch
+                let hum = self.element("mf.source.hum", in: window)
                 let tryAgain = window.buttons["mf.action.tryAgain"].firstMatch
                 XCTAssertTrue(hum.waitForExistence(timeout: 3), "noMatch \(variant.name): no Hum toggle")
                 hum.click()
@@ -171,6 +186,7 @@ final class ScreenshotTests: XCTestCase {
                 self.saveWindow(frame, fallback: window, "library-selection-pinned", variant, in: session)
             }
         }
+        session.flushSaves()
     }
 
     // MARK: - Running states
@@ -200,8 +216,12 @@ final class ScreenshotTests: XCTestCase {
         let app: XCUIApplication
         private var seq = 0
         private var launched = false
+        private var port: UInt16 = 0
         private var sockFD: Int32 = -1
+        private var saveFD: Int32 = -1
         private var recvBuffer = Data()
+        private let saveQueue = DispatchQueue(label: "local.musicfetch.demo.save", qos: .userInitiated)
+        private let saveGroup = DispatchGroup()
         private(set) var consecutiveTimeouts = 0
 
         init() {
@@ -234,32 +254,9 @@ final class ScreenshotTests: XCTestCase {
             app.launchArguments = args
         }
 
-        func ensureConnected() -> Bool {
-            if sockFD >= 0 { return true }
-            if !launched || (app.state != .runningForeground && app.state != .runningBackground) {
-                app.launch()
-                launched = true
-            }
-            var port: UInt16 = 0
-            let deadline = Date().addingTimeInterval(25)
-            while Date() < deadline {
-                if let text = try? String(contentsOf: portFile, encoding: .utf8),
-                    let p = UInt16(text.trimmingCharacters(in: .whitespacesAndNewlines)), p > 0
-                {
-                    port = p
-                    break
-                }
-                RunLoop.current.run(until: Date().addingTimeInterval(0.01))
-            }
-            guard port > 0 else {
-                consecutiveTimeouts += 1
-                return false
-            }
+        private func openLoopbackSocket(port: UInt16) -> Int32 {
             let fd = socket(AF_INET, SOCK_STREAM, 0)
-            guard fd >= 0 else {
-                consecutiveTimeouts += 1
-                return false
-            }
+            guard fd >= 0 else { return -1 }
             var tv = timeval(tv_sec: 25, tv_usec: 0)
             setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
             setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
@@ -273,30 +270,85 @@ final class ScreenshotTests: XCTestCase {
                     Darwin.connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
                 }
             }
-            guard connected == 0 else {
+            if connected != 0 {
                 Darwin.close(fd)
-                consecutiveTimeouts += 1
-                return false
+                return -1
             }
-            sockFD = fd
-            return true
+            return fd
         }
 
-        private func sendCommand(_ payload: [String: Any]) -> ReadyResponse? {
-            guard ensureConnected() else { return nil }
-            guard var data = try? JSONSerialization.data(withJSONObject: payload) else { return nil }
-            data.append(0x0A)
-            let writeOK: Bool = data.withUnsafeBytes { raw in
+        private func writeAll(fd: Int32, data: Data) -> Bool {
+            data.withUnsafeBytes { raw in
                 guard let base = raw.baseAddress else { return false }
                 var sent = 0
                 while sent < raw.count {
-                    let w = Darwin.write(sockFD, base.advanced(by: sent), raw.count - sent)
+                    let w = Darwin.write(fd, base.advanced(by: sent), raw.count - sent)
                     if w <= 0 { return false }
                     sent += w
                 }
                 return true
             }
-            guard writeOK else {
+        }
+
+        func ensureConnected() -> Bool {
+            if sockFD >= 0 { return true }
+            if !launched || (app.state != .runningForeground && app.state != .runningBackground) {
+                app.launch()
+                launched = true
+            }
+            var foundPort: UInt16 = 0
+            let deadline = Date().addingTimeInterval(25)
+            while Date() < deadline {
+                if let text = try? String(contentsOf: portFile, encoding: .utf8),
+                    let p = UInt16(text.trimmingCharacters(in: .whitespacesAndNewlines)), p > 0
+                {
+                    foundPort = p
+                    break
+                }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+            }
+            guard foundPort > 0 else {
+                consecutiveTimeouts += 1
+                return false
+            }
+            let fd = openLoopbackSocket(port: foundPort)
+            guard fd >= 0 else {
+                consecutiveTimeouts += 1
+                return false
+            }
+            port = foundPort
+            sockFD = fd
+            if directOutput {
+                let sfd = openLoopbackSocket(port: foundPort)
+                if sfd >= 0 {
+                    var magic: UInt8 = 0x42 // 'B' binary saver channel
+                    if Darwin.write(sfd, &magic, 1) == 1 {
+                        saveFD = sfd
+                    } else {
+                        Darwin.close(sfd)
+                    }
+                }
+            }
+            return true
+        }
+
+        func switchTo(_ state: String, _ variant: Variant, checkGeometry: Bool, listenExpected: Bool) -> ReadyResponse? {
+            guard ensureConnected() else { return nil }
+            seq += 1
+            let payload: [String: Any] = [
+                "seq": seq,
+                "state": state,
+                "variant": variant.name,
+                "width": variant.width,
+                "height": variant.height,
+                "dark": variant.dark,
+                "inspector": variant.inspector,
+                "checkGeometry": checkGeometry,
+                "listenExpected": listenExpected,
+            ]
+            guard var data = try? JSONSerialization.data(withJSONObject: payload) else { return nil }
+            data.append(0x0A)
+            guard writeAll(fd: sockFD, data: data) else {
                 resetSocket()
                 consecutiveTimeouts += 1
                 return nil
@@ -314,27 +366,9 @@ final class ScreenshotTests: XCTestCase {
             guard let newline = recvBuffer.firstIndex(of: 0x0A) else { return nil }
             let line = recvBuffer.prefix(upTo: newline)
             recvBuffer.removeSubrange(...newline)
-            guard let response = try? JSONDecoder().decode(ReadyResponse.self, from: line) else {
-                consecutiveTimeouts += 1
-                return nil
-            }
-            return response
-        }
-
-        func switchTo(_ state: String, _ variant: Variant, checkGeometry: Bool, listenExpected: Bool) -> ReadyResponse? {
-            seq += 1
-            let payload: [String: Any] = [
-                "seq": seq,
-                "state": state,
-                "variant": variant.name,
-                "width": variant.width,
-                "height": variant.height,
-                "dark": variant.dark,
-                "inspector": variant.inspector,
-                "checkGeometry": checkGeometry,
-                "listenExpected": listenExpected,
-            ]
-            guard let response = sendCommand(payload), response.seq == seq, response.timedOut != true else {
+            guard let response = try? JSONDecoder().decode(ReadyResponse.self, from: line),
+                response.seq == seq, response.timedOut != true
+            else {
                 consecutiveTimeouts += 1
                 return nil
             }
@@ -342,16 +376,62 @@ final class ScreenshotTests: XCTestCase {
             return response
         }
 
-        func savePng(_ pngData: Data, fileName: String) {
-            guard directOutput else { return }
-            seq += 1
-            let payload: [String: Any] = [
-                "cmd": "savePng",
-                "seq": seq,
-                "fileName": fileName,
-                "pngBase64": pngData.base64EncodedString(),
-            ]
-            _ = sendCommand(payload)
+        /// Encodes and streams a cropped CGImage over the background binary saver channel
+        /// so PNG compression runs in parallel with the next state switch.
+        func enqueueSave(image: CGImage, fileName: String) {
+            guard directOutput, saveFD >= 0 else { return }
+            let fd = saveFD
+            saveGroup.enter()
+            saveQueue.async {
+                defer { self.saveGroup.leave() }
+                guard let png = Self.encodePNG(image) else { return }
+                self.sendBinaryFile(fd: fd, fileName: fileName, png: png)
+            }
+        }
+
+        func enqueueSave(pngData: Data, fileName: String) {
+            guard directOutput, saveFD >= 0 else { return }
+            let fd = saveFD
+            saveGroup.enter()
+            saveQueue.async {
+                defer { self.saveGroup.leave() }
+                self.sendBinaryFile(fd: fd, fileName: fileName, png: pngData)
+            }
+        }
+
+        func flushSaves() {
+            saveGroup.wait()
+            guard directOutput, saveFD >= 0 else { return }
+            let fd = saveFD
+            saveQueue.sync {
+                let zeroHeader = Data(repeating: 0, count: 8)
+                if self.writeAll(fd: fd, data: zeroHeader) {
+                    var ack: UInt8 = 0
+                    _ = Darwin.read(fd, &ack, 1)
+                }
+            }
+        }
+
+        private func sendBinaryFile(fd: Int32, fileName: String, png: Data) {
+            let nameData = Data(fileName.utf8)
+            var header = Data(capacity: 8)
+            var nameLen = UInt32(nameData.count).bigEndian
+            var dataLen = UInt32(png.count).bigEndian
+            withUnsafeBytes(of: &nameLen) { header.append(contentsOf: $0) }
+            withUnsafeBytes(of: &dataLen) { header.append(contentsOf: $0) }
+            _ = writeAll(fd: fd, data: header)
+            _ = writeAll(fd: fd, data: nameData)
+            _ = writeAll(fd: fd, data: png)
+        }
+
+        static func encodePNG(_ cgImage: CGImage) -> Data? {
+            let out = NSMutableData()
+            guard let dest = CGImageDestinationCreateWithData(out, UTType.png.identifier as CFString, 1, nil) else {
+                return nil
+            }
+            CGImageDestinationAddImage(dest, cgImage, nil)
+            guard CGImageDestinationFinalize(dest) else { return nil }
+            return out as Data
         }
 
         private func resetSocket() {
@@ -359,10 +439,15 @@ final class ScreenshotTests: XCTestCase {
                 Darwin.close(sockFD)
                 sockFD = -1
             }
+            if saveFD >= 0 {
+                Darwin.close(saveFD)
+                saveFD = -1
+            }
             recvBuffer.removeAll(keepingCapacity: false)
         }
 
         func close() {
+            flushSaves()
             resetSocket()
             if launched { app.terminate() }
         }
@@ -395,14 +480,24 @@ final class ScreenshotTests: XCTestCase {
         body(session.app, window, ready.windowFrame)
     }
 
-    private func capture(_ state: String, _ variant: Variant, in session: DemoSessionClient) {
+    private func capture(
+        _ state: String,
+        _ variant: Variant,
+        in session: DemoSessionClient,
+        switchTime: inout TimeInterval,
+        grabTime: inout TimeInterval
+    ) {
         let checkGeom = !state.hasPrefix("settings-")
         let listenExpected = !Self.statesWithoutToolbarListen.contains(state)
+        let t0 = Date()
         guard let ready = session.switchTo(state, variant, checkGeometry: checkGeom, listenExpected: listenExpected) else {
             XCTFail("\(state) \(variant.name): the demo state never became ready")
             return
         }
+        let t1 = Date()
+        switchTime += t1.timeIntervalSince(t0)
         saveWindow(ready.windowFrame, fallback: nil, state, variant, in: session)
+        grabTime += Date().timeIntervalSince(t1)
         if let violations = ready.violations {
             for violation in violations {
                 XCTFail("\(state) \(variant.name): \(violation)")
@@ -425,10 +520,10 @@ final class ScreenshotTests: XCTestCase {
         _ variant: Variant,
         in session: DemoSessionClient
     ) {
-        if let frame, let png = captureWindowPNG(frame: frame) {
+        if let frame, let cropped = captureWindowCGImage(frame: frame) {
             if session.directOutput {
-                session.savePng(png, fileName: "\(state)__\(variant.name).png")
-            } else {
+                session.enqueueSave(image: cropped, fileName: "\(state)__\(variant.name).png")
+            } else if let png = DemoSessionClient.encodePNG(cropped) {
                 let attachment = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
                 attachment.name = "shot__\(state)__\(variant.name)__"
                 attachment.lifetime = .keepAlways
@@ -439,7 +534,7 @@ final class ScreenshotTests: XCTestCase {
         let target = fallback ?? session.app.windows.firstMatch
         let shot = target.screenshot()
         if session.directOutput {
-            session.savePng(shot.pngRepresentation, fileName: "\(state)__\(variant.name).png")
+            session.enqueueSave(pngData: shot.pngRepresentation, fileName: "\(state)__\(variant.name).png")
         } else {
             let attachment = XCTAttachment(screenshot: shot)
             attachment.name = "shot__\(state)__\(variant.name)__"
@@ -451,7 +546,7 @@ final class ScreenshotTests: XCTestCase {
     private func saveScreen(_ state: String, _ variant: Variant, in session: DemoSessionClient) {
         let shot = XCUIScreen.main.screenshot()
         if session.directOutput {
-            session.savePng(shot.pngRepresentation, fileName: "\(state)__\(variant.name).png")
+            session.enqueueSave(pngData: shot.pngRepresentation, fileName: "\(state)__\(variant.name).png")
         } else {
             let attachment = XCTAttachment(screenshot: shot)
             attachment.name = "shot__\(state)__\(variant.name)__"
@@ -460,7 +555,7 @@ final class ScreenshotTests: XCTestCase {
         }
     }
 
-    private func captureWindowPNG(frame: RectPayload) -> Data? {
+    private func captureWindowCGImage(frame: RectPayload) -> CGImage? {
         guard frame.screenWidth > 0, frame.screenHeight > 0, frame.width > 1, frame.height > 1 else { return nil }
         let screenImage = XCUIScreen.main.screenshot().image
         guard let cg = screenImage.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
@@ -472,9 +567,8 @@ final class ScreenshotTests: XCTestCase {
         let h = round(CGFloat(frame.height) * scaleY)
         let crop = CGRect(x: x, y: y, width: w, height: h)
             .intersection(CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
-        guard crop.width > 1, crop.height > 1, let cropped = cg.cropping(to: crop) else { return nil }
-        let rep = NSBitmapImageRep(cgImage: cropped)
-        return rep.representation(using: .png, properties: [:])
+        guard crop.width > 1, crop.height > 1 else { return nil }
+        return cg.cropping(to: crop)
     }
 
     // MARK: - Helpers

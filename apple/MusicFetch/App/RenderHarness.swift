@@ -224,7 +224,9 @@ struct ToolbarGeometry {
             if let listen, listen.maxX > inspectorDivider + 0.5 {
                 violations.append("Listen ends at \(Int(listen.maxX)), past the inspector divider at \(Int(inspectorDivider))")
             }
-            if let toggle, toggle.minX < inspectorDivider - 0.5 {
+            // macOS 26 puts the inspector toggle in the inspector's trailing toolbar segment;
+            // macOS 15 keeps it on the trailing edge of the detail toolbar just left of the divider.
+            if #available(macOS 26, *), let toggle, toggle.minX < inspectorDivider - 0.5 {
                 violations.append("the inspector toggle starts at \(Int(toggle.minX)), before the inspector divider")
             }
         }
