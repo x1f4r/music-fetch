@@ -1,3 +1,4 @@
+import { storage } from 'wxt/utils/storage';
 import type { EngineClient } from '../engine/client';
 import { isTerminal } from '../engine/events';
 import type { Outcome, SessionEvent, Track } from '../engine/types';
@@ -51,16 +52,55 @@ export interface Notifier {
   stop(): void;
 }
 
+interface Shown {
+  sessionId: string;
+  outcome: Outcome;
+  track: Track | null;
+}
+
+/** What has to outlive the background, which the browser suspends after 30 idle seconds. */
+export interface NotifierState {
+  /** Sessions a trigger waits for. */
+  expected: string[];
+  /** Notifications the user may still click, newest last. */
+  shown: [id: string, Shown][];
+}
+
+export interface NotifierStore {
+  getValue(): Promise<NotifierState | null>;
+  setValue(state: NotifierState): Promise<void>;
+}
+
+/** In `storage.session`: gone when the browser closes, like the notifications themselves. */
+export const sessionNotifierStore: NotifierStore = storage.defineItem<NotifierState | null>('session:notifier', { fallback: null });
+
+const PROBLEM_PREFIX = 'mf-problem-';
+const MAX_SHOWN = 20;
+
 /** Sessions that ended unannounced, kept briefly in case a trigger claims them (`expect`). */
 const RECENT_MS = 30_000;
 
-export function startNotifier(engine: EngineClient, api: NotifierApi, hooks: NotifierHooks): Notifier {
+export function startNotifier(engine: EngineClient, api: NotifierApi, hooks: NotifierHooks, store?: NotifierStore): Notifier {
   const running = new Map<string, Running>();
-  const shown = new Map<string, { sessionId: string; outcome: Outcome; track: Track | null }>();
+  const shown = new Map<string, Shown>();
   const expected = new Set<string>();
   const recent = new Map<string, { event: SessionEvent; at: number; shown: boolean }>();
-  const problems = new Set<string>();
-  let problemCount = 0;
+
+  /** What an earlier run of the background left behind, merged into the maps above. */
+  const restored = (async () => {
+    const state = await store?.getValue().catch(() => null);
+    for (const id of state?.expected ?? []) expected.add(id);
+    const since = [...shown];
+    shown.clear();
+    for (const [id, entry] of [...(state?.shown ?? []), ...since]) shown.set(id, entry);
+  })();
+  const remember = () =>
+    void restored
+      .then(() => {
+        for (const id of [...shown.keys()].slice(0, -MAX_SHOWN)) shown.delete(id);
+        return store?.setValue({ expected: [...expected], shown: [...shown] });
+      })
+      .catch(() => undefined);
 
   const badge = () => {
     const states = [...running.values()];
@@ -70,7 +110,9 @@ export function startNotifier(engine: EngineClient, api: NotifierApi, hooks: Not
   };
 
   async function finished(sessionId: string, event: SessionEvent) {
+    await restored;
     if (expected.delete(sessionId)) {
+      remember();
       await announce(sessionId, event);
       return;
     }
@@ -80,7 +122,9 @@ export function startNotifier(engine: EngineClient, api: NotifierApi, hooks: Not
     recent.set(sessionId, { event, at: now, shown: false });
     if (typeof event !== 'object' || !('Finished' in event)) return;
     if (hooks.hasUi() || !(await settings.notifyInBackground.getValue())) return;
-    recent.get(sessionId)!.shown = true;
+    const entry = recent.get(sessionId);
+    if (!entry) return; // a trigger claimed it meanwhile
+    entry.shown = true;
     await show(sessionId, event);
   }
 
@@ -92,9 +136,7 @@ export function startNotifier(engine: EngineClient, api: NotifierApi, hooks: Not
   }
 
   function problem(message: string) {
-    const id = `mf-problem-${++problemCount}`;
-    problems.add(id);
-    api.notify(id, { title: tm({ key: 'app.name' }), message, buttons: [] });
+    api.notify(`${PROBLEM_PREFIX}${crypto.randomUUID()}`, { title: tm({ key: 'app.name' }), message, buttons: [] });
   }
 
   async function show(sessionId: string, event: Extract<SessionEvent, { Finished: unknown }>) {
@@ -106,6 +148,7 @@ export function startNotifier(engine: EngineClient, api: NotifierApi, hooks: Not
     if (!content) return;
     const id = `mf-${sessionId}`;
     shown.set(id, { sessionId, outcome: event.Finished.outcome, track: notifiedTrack(detail.entry, event.Finished.outcome) });
+    remember();
     const text = (m: Message | string) => (typeof m === 'string' ? m : tm(m));
     api.notify(id, { title: text(content.title), message: text(content.message), buttons: content.buttons.map(text) });
   }
@@ -134,6 +177,7 @@ export function startNotifier(engine: EngineClient, api: NotifierApi, hooks: Not
       const ended = recent.get(sessionId);
       if (!ended) {
         expected.add(sessionId);
+        remember();
         return;
       }
       recent.delete(sessionId);
@@ -141,15 +185,17 @@ export function startNotifier(engine: EngineClient, api: NotifierApi, hooks: Not
     },
     problem,
     async clicked(notificationId, button) {
-      if (problems.delete(notificationId)) {
+      if (notificationId.startsWith(PROBLEM_PREFIX)) {
         api.clear(notificationId);
         hooks.openListen?.();
         return;
       }
+      await restored;
       const entry = shown.get(notificationId);
       if (!entry) return;
       api.clear(notificationId);
       shown.delete(notificationId);
+      remember();
       const outcome = entry.outcome;
       if (entry.track && button !== undefined) {
         if (button === 1) {

@@ -53,8 +53,9 @@
   let stopPending: (() => void) | null = null;
 
   onMount(() => {
+    const ready = surface.start();
     // The Hum shortcut opens this panel and asks it to start (src/triggers/pending.ts).
-    void surface.start().then(() => (stopPending = isDemo() ? null : followPendingStart((source) => startFromShortcut(listen, source))));
+    if (!isDemo()) stopPending = followPendingStart((source) => startFromShortcut(listen, source), ready);
     void library.start();
   });
   onDestroy(() => {

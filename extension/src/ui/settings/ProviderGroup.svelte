@@ -87,15 +87,15 @@
   function save(event: SubmitEvent) {
     event.preventDefault();
     if (!complete) return;
-    // No await before this call: the host permission request needs the click.
-    const done = id === 'audd' ? services.save('audd', { token }) : services.save(id, { host, accessKey, accessSecret });
-    void done.then(() => {
-      // Typed keys leave the page as soon as they are stored.
+    const stored = () => {
+      // Typed keys leave the page as soon as they are stored; the status line takes over.
       accessKey = '';
       accessSecret = '';
       token = '';
-      if (services.summary[id].set) cancel();
-    });
+      cancel();
+    };
+    // No await before this call: the host permission request needs the click.
+    void (id === 'audd' ? services.save('audd', { token }, stored) : services.save(id, { host, accessKey, accessSecret }, stored));
   }
 </script>
 
@@ -123,7 +123,7 @@
         </div>
       {/if}
       <div class="frow svc-actions">
-        <div class="k">
+        <div class="k" class:has-status={status && check?.state === 'host'}>
           {#if status && check?.state === 'host'}
             <span class="sub svc-status problem" role="status">{status.text}</span>
           {:else}
@@ -156,7 +156,7 @@
         <div class="frow"><div class="k">{t('settings.apiToken')}</div><div class="v"><span class="svc-value">{t('settings.services.secretSet')}</span></div></div>
       {/if}
       <div class="frow svc-actions">
-        <div class="k">
+        <div class="k" class:has-status={Boolean(status)}>
           {#if status}
             <span class="sub svc-status {status.tone}" role="status">
               {#if status.tone === 'ok'}<span class="ic ic-check s12" aria-hidden="true"></span>{/if}{status.text}

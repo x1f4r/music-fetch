@@ -1,9 +1,9 @@
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:net';
-import puppeteer, { type Browser, type Page } from 'puppeteer-core';
+import type { Browser, Page } from 'puppeteer-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import webExt from 'web-ext';
-import { HEADLESS, OUTPUT, startPageServer, STEP_MS, text } from './support';
+import { connectToWelcomeTab, HEADLESS, OUTPUT, startPageServer, STEP_MS, text } from './support';
 
 const FIREFOX = process.env.FIREFOX_BIN ?? '/usr/bin/firefox';
 
@@ -75,10 +75,11 @@ describe.skipIf(!existsSync(FIREFOX) || !existsSync(OUTPUT.firefox))('Firefox', 
   let server: Awaited<ReturnType<typeof startPageServer>>;
   /** The welcome tab: an extension page the test opens the others from. */
   let tab: Page;
+  let port: number;
 
   beforeAll(async () => {
     server = await startPageServer();
-    const port = await freePort();
+    port = await freePort();
     // WebDriver BiDi only drives moz-extension:// pages with system access, which the
     // browser reads from its environment (web-ext passes ours on).
     process.env.MOZ_REMOTE_ALLOW_SYSTEM_ACCESS = '1';
@@ -101,7 +102,6 @@ describe.skipIf(!existsSync(FIREFOX) || !existsSync(OUTPUT.firefox))('Firefox', 
       },
       { shouldExitProgram: false },
     );
-    browser = await puppeteer.connect({ browserWSEndpoint: `ws://127.0.0.1:${port}/session`, protocol: 'webDriverBiDi' });
   });
 
   afterAll(async () => {
@@ -111,8 +111,7 @@ describe.skipIf(!existsSync(FIREFOX) || !existsSync(OUTPUT.firefox))('Firefox', 
   });
 
   it('opens the welcome tab on install', async () => {
-    const target = await browser.waitForTarget((t) => /^moz-extension:\/\/[^/]+\/app\.html#\/welcome/.test(t.url()), { timeout: STEP_MS });
-    tab = (await target.asPage())!;
+    ({ browser, tab } = await connectToWelcomeTab(port));
     expect(await text(tab, '.welcome h1')).toBe('Where do you listen?');
   });
 

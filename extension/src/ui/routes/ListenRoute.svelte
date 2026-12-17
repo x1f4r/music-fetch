@@ -38,11 +38,12 @@
 
   let stopPending: (() => void) | null = null;
 
-  onMount(async () => {
-    await surface.start();
-    if (listen.source === 'Tab') await listen.chooseSource('Microphone');
+  onMount(() => {
+    const ready = surface.start().then(async () => {
+      if (listen.source === 'Tab') await listen.chooseSource('Microphone');
+    });
     // The Hum shortcut where no side panel or sidebar exists opens this route to hum.
-    if (!isDemo()) stopPending = followPendingStart((source) => startFromShortcut(listen, source));
+    if (!isDemo()) stopPending = followPendingStart((source) => startFromShortcut(listen, source), ready);
   });
   onDestroy(() => {
     stopPending?.();

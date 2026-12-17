@@ -1,14 +1,19 @@
+import { render } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { EngineError } from '@/src/engine/client';
 import { MockEngine } from '@/src/engine/mock/engine';
-import { startNotifier, type NotifierApi } from '@/src/notify/notifier';
+import { sessionNotifierStore, startNotifier, type NotifierApi } from '@/src/notify/notifier';
 import { buildManifest } from '@/src/platform/manifest';
 import { settings, skipProviderPanel } from '@/src/settings/settings';
 import { installMenus, MENU, menuItems, type MenuItem } from '@/src/triggers/menus';
 import { followPendingStart, requestStart, startFromShortcut, takePendingStart } from '@/src/triggers/pending';
 import { idleStage } from '@/src/models/stage';
 import { problemText, Triggers, type TriggerDeps } from '@/src/triggers/triggers';
+import { DemoEngine, demoPlatform } from '@/src/ui/demo/runtime';
+import { demoState } from '@/src/ui/demo/states';
+import ListenRoute from '@/src/ui/routes/ListenRoute.svelte';
+import WithSurface from './harness/WithSurface.svelte';
 
 function setup(overrides: Partial<TriggerDeps> = {}) {
   const deps = {
@@ -171,6 +176,50 @@ describe('the hum request', () => {
     await vi.waitFor(() => expect(start).toHaveBeenCalledWith('Hum'));
     stop();
   });
+
+  it('is taken by one surface only, when two see it at once', async () => {
+    // The browser's Web Locks, which jsdom lacks: one holder at a time, across contexts.
+    let last: Promise<unknown> = Promise.resolve();
+    const request = (_name: string, run: () => Promise<unknown>) => (last = last.then(run));
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { locks: { request } }));
+    try {
+      await requestStart('Hum');
+      const taken = await Promise.all([takePendingStart(), takePendingStart()]);
+      expect(taken.filter(Boolean)).toHaveLength(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('waits for a surface the user sees: a hidden tab leaves it until it is shown', async () => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const start = vi.fn();
+    const stop = followPendingStart(start);
+    await requestStart('Hum');
+    await new Promise((done) => setTimeout(done, 20));
+    expect(start).not.toHaveBeenCalled();
+    visibility.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(start).toHaveBeenCalledWith('Hum'));
+    stop();
+  });
+
+  it('leaves it alone when the surface closed before it was ready', async () => {
+    // jsdom has none; the link field measures itself.
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+    const state = demoState('app-listen')!;
+    let ready!: () => void;
+    const platform = { ...demoPlatform(state, null), activeTab: () => new Promise<null>((done) => (ready = () => done(null))) };
+    const props = { engine: new DemoEngine(state), platform, component: ListenRoute, props: { providers: null, narrow: false, onopen: vi.fn(), onsettings: vi.fn() } };
+    const view = render(WithSurface, { props });
+    view.unmount();
+    ready();
+    await new Promise((done) => setTimeout(done, 50));
+    await requestStart('Hum');
+    await new Promise((done) => setTimeout(done, 50));
+    expect(await takePendingStart()).toMatchObject({ source: 'Hum' });
+    vi.unstubAllGlobals();
+  });
 });
 
 describe('notifications for triggers', () => {
@@ -221,6 +270,36 @@ describe('notifications for triggers', () => {
     await n.clicked(noteId);
     expect(hooks.openListen).toHaveBeenCalledOnce();
     expect(api.clear).toHaveBeenCalledWith(noteId);
+  });
+
+  it('keeps its promises when the browser suspends the background in between', async () => {
+    await settings.notifyInBackground.setValue(false);
+    const engine = new MockEngine({ timeScale: 0, directive: () => 'hold' });
+    const hooks = { hasUi: () => true, openSession: vi.fn(), openUrl: vi.fn(), tryAgain: vi.fn(), openListen: vi.fn() };
+    const background = () => {
+      const api = { setBadge: vi.fn(), notify: vi.fn(), clear: vi.fn() } satisfies NotifierApi;
+      return { api, notifier: startNotifier(engine, api, hooks, sessionNotifierStore) };
+    };
+    const written = () => new Promise((done) => setTimeout(done, 20));
+    const first = background();
+    const id = await engine.startListening('Tab', 'Auto', { auto_stop: true });
+    first.notifier.expect(id);
+    first.notifier.problem('Nothing is playing in this tab');
+    await written();
+    first.notifier.stop(); // suspended while the session runs
+
+    const second = background();
+    await engine.finishSession(id);
+    await vi.waitFor(() => expect(second.api.notify).toHaveBeenCalledOnce());
+    expect(first.api.notify).toHaveBeenCalledOnce(); // only the problem
+    await written();
+    second.notifier.stop(); // and again before the user clicks
+
+    const third = background();
+    await third.notifier.clicked(second.api.notify.mock.calls[0]![0], 0);
+    expect(hooks.openUrl).toHaveBeenCalledWith(expect.stringContaining('spotify.com'));
+    await third.notifier.clicked(first.api.notify.mock.calls[0]![0]);
+    expect(hooks.openListen).toHaveBeenCalledOnce();
   });
 
   it('shows a problem straight away', async () => {

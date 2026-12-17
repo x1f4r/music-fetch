@@ -188,6 +188,6 @@ describe('ACRCloud hosts', () => {
     expect(normalizeAcrHost('identify-eu-west-1.acrcloud.com')).toBe('identify-eu-west-1.acrcloud.com');
     expect(normalizeAcrHost(' https://Identify-US-West-2.ACRCloud.com/ ')).toBe('identify-us-west-2.acrcloud.com');
     expect(normalizeAcrHost('127.0.0.1:8080')).toBe('127.0.0.1:8080');
-    for (const bad of ['', '   ', 'http://x.acrcloud.com', 'a b.com', '-x.com', '.x.com', 'x.com/path', 'x.com?q=1']) expect(normalizeAcrHost(bad), bad).toBeNull();
+    for (const bad of ['', '   ', 'http://x.acrcloud.com', 'a b.com', '-x.com', '.x.com', 'x.com/path', 'x.com?q=1', 'x.com:port', 'x.com:99999']) expect(normalizeAcrHost(bad), bad).toBeNull();
   });
 });

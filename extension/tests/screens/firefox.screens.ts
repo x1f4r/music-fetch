@@ -1,11 +1,11 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join, resolve } from 'node:path';
-import puppeteer, { type Browser, type Page } from 'puppeteer-core';
+import type { Browser, Page } from 'puppeteer-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import webExt from 'web-ext';
 import { DEMO_STATES, demoUrl } from '../../src/ui/demo/states';
-import { OUTPUT, startPageServer } from '../e2e/support';
+import { connectToWelcomeTab, OUTPUT, startPageServer } from '../e2e/support';
 
 /**
  * Demo states laid out by Firefox: each reaches its state, nothing overflows sideways, and
@@ -60,9 +60,7 @@ describe.skipIf(!existsSync(FIREFOX) || !existsSync(OUTPUT.firefox))('demo state
       },
       { shouldExitProgram: false },
     );
-    browser = await puppeteer.connect({ browserWSEndpoint: `ws://127.0.0.1:${port}/session`, protocol: 'webDriverBiDi' });
-    const target = await browser.waitForTarget((t) => /^moz-extension:\/\/[^/]+\/app\.html#\/welcome/.test(t.url()), { timeout: 90_000 });
-    tab = (await target.asPage())!;
+    ({ browser, tab } = await connectToWelcomeTab(port));
   });
 
   afterAll(async () => {

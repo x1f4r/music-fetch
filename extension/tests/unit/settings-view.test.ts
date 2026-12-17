@@ -114,6 +114,20 @@ describe('Settings', () => {
       expect((await settings.providerChecks.getValue()).audd).toBeUndefined();
     });
 
+    it('shows the check and drops the typed keys as soon as changed keys are stored', async () => {
+      let answer!: (result: { state: 'ok' }) => void;
+      const checkProvider = vi.fn(() => new Promise<{ state: 'ok' }>((done) => (answer = done)));
+      open('app-settings-services-set', 'services', { checkProvider });
+      const audd = (await screen.findByRole('heading', { name: 'AudD' })).closest('section')!;
+      await fireEvent.click(await within(audd).findByRole('button', { name: 'Change' }));
+      await fireEvent.input(within(audd).getByLabelText('API token'), { target: { value: 'token-456' } });
+      await fireEvent.click(within(audd).getByRole('button', { name: 'Save and check' }));
+      expect(await within(audd).findByText('Checking')).toBeTruthy();
+      expect(audd.querySelector('input')).toBeNull();
+      answer({ state: 'ok' });
+      expect(await within(audd).findByText('Works. AudD accepted the keys.')).toBeTruthy();
+    });
+
     it('flags a host that is not one', async () => {
       const checkProvider = vi.fn(async () => ({ state: 'ok' as const }));
       open('app-settings-services', 'services', { checkProvider });
@@ -170,6 +184,18 @@ describe('Settings', () => {
       expect(bar.getAttribute('aria-valuetext')).toMatch(/of 55 MB/);
       await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
       expect(await screen.findByRole('button', { name: 'Download' })).toBeTruthy();
+    });
+
+    it('still shows a running download after a look at another pane', async () => {
+      const { view, engine, platform } = open('app-settings-melody-downloading', 'melody');
+      const pane = (id: SettingsPane) => view.rerender({ props: { engine, platform, component: SettingsView, props: { pane: id, providers: null, narrow: false, onpane: vi.fn() } } });
+      await fireEvent.click(await screen.findByRole('button', { name: 'Download' }));
+      await screen.findByRole('progressbar', { name: 'Melody library' });
+      await pane('general');
+      expect(screen.queryByRole('progressbar')).toBeNull();
+      await pane('melody');
+      expect(await screen.findByRole('progressbar', { name: 'Melody library' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
     });
 
     it('offers Try again after a failed download', async () => {
@@ -257,8 +283,11 @@ describe('Settings models', () => {
   it('derives the melody row', () => {
     const base = { installed: true, version: '2026.10.1', song_count: 3, size_bytes: 10, available_version: null, download_bytes: null };
     expect(melodyView(base, { downloading: null, failed: false, check: 'idle' })).toMatchObject({ phase: 'installed', bytes: 10, encoder: false });
-    expect(melodyView({ ...base, encoder_installed: true, encoder_bytes: 5 }, { downloading: null, failed: false, check: 'idle' })).toMatchObject({ bytes: 15, encoder: true });
-    expect(melodyView({ ...base, installed: false, download_bytes: 20, encoder_bytes: 7 }, { downloading: null, failed: false, check: 'idle' })).toEqual({ phase: 'none', bytes: 27 });
+    // The core's sizes already count the encoder file.
+    expect(melodyView({ ...base, size_bytes: 15, encoder_installed: true }, { downloading: null, failed: false, check: 'idle' })).toMatchObject({ bytes: 15, encoder: true });
+    expect(melodyView({ ...base, installed: false, download_bytes: 27 }, { downloading: null, failed: false, check: 'idle' })).toEqual({ phase: 'none', bytes: 27 });
+    // Only the encoder is missing: the core offers the installed version again.
+    expect(melodyView({ ...base, available_version: '2026.10.1', download_bytes: 7 }, { downloading: null, failed: false, check: 'idle' })).toEqual({ phase: 'update', bytes: 7 });
     expect(melodyView(base, { downloading: 0.5, failed: false, check: 'idle' })).toMatchObject({ phase: 'downloading', fraction: 0.5 });
     expect(melodyView(null, { downloading: null, failed: true, check: 'idle' })).toEqual({ phase: 'failed' });
   });

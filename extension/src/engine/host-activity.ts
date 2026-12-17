@@ -1,6 +1,6 @@
 import { browser } from 'wxt/browser';
 import type { HostActivity } from '../messaging/protocol';
-import { startNotifier, type Notifier, type NotifierApi } from '../notify/notifier';
+import { sessionNotifierStore, startNotifier, type Notifier, type NotifierApi } from '../notify/notifier';
 import { appUrl, openApp } from '../platform/surfaces';
 import { recordNotification } from '../triggers/e2e-record';
 import type { EngineClient, EngineListener } from './client';
@@ -33,13 +33,18 @@ export class BackgroundNotifications {
       session: bridge.session,
       setPinned: bridge.setPinned,
     } as unknown as EngineClient;
-    this.notifier = startNotifier(engine, api, {
-      hasUi: () => this.surfaces > 0,
-      openSession: (id) => void browser.tabs.create({ url: appUrl(`/session/${id}`) }),
-      openUrl: (url) => void browser.tabs.create({ url }),
-      tryAgain: () => void openApp('/listen'),
-      openListen: () => void openApp('/listen'),
-    });
+    this.notifier = startNotifier(
+      engine,
+      api,
+      {
+        hasUi: () => this.surfaces > 0,
+        openSession: (id) => void browser.tabs.create({ url: appUrl(`/session/${id}`) }),
+        openUrl: (url) => void browser.tabs.create({ url }),
+        tryAgain: () => void openApp('/listen'),
+        openListen: () => void openApp('/listen'),
+      },
+      sessionNotifierStore,
+    );
   }
 
   /** Clicks on our notifications and their buttons. */
