@@ -331,16 +331,17 @@ nonisolated struct DemoState: Sendable {
     static var lastSettleIters = 0
 
     /// Waits until layout, window size, sheet frames and toolbar geometry have stopped
-    /// changing across consecutive flushed frames.
+    /// changing across consecutive frames, flushing CoreAnimation whenever layout or views
+    /// are still dirty.
     @MainActor
     static func settleWindow(_ window: NSWindow, expectedSize: CGSize?) async {
+        await Task.yield()
         var lastSignature = ""
-        var stableFrames = 0
+        var flushed = false
         for iter in 0..<80 {
             lastSettleIters = iter + 1
             window.layoutIfNeeded()
             if let sheet = window.attachedSheet { sheet.layoutIfNeeded() }
-            CATransaction.flush()
             NSApp.updateWindows()
 
             let sizeOK: Bool
@@ -362,13 +363,13 @@ nonisolated struct DemoState: Sendable {
             sig += "|T:" + ToolbarGeometry(window: window).signature
             #endif
 
-            if sizeOK && sig == lastSignature {
-                stableFrames += 1
-                if stableFrames >= 1 { return }
-            } else {
-                stableFrames = 0
-                lastSignature = sig
+            let dirty = window.viewsNeedDisplay || (window.attachedSheet?.viewsNeedDisplay ?? false)
+            if sizeOK && flushed && sig == lastSignature && !dirty {
+                return
             }
+            CATransaction.flush()
+            flushed = true
+            lastSignature = sig
             try? await Task.sleep(for: .milliseconds(10))
         }
     }
