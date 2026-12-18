@@ -513,15 +513,6 @@ final class ScreenshotTests: XCTestCase {
         }
     }
 
-    private func waitUntil(timeout: TimeInterval, _ condition: () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if condition() { return true }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
-        }
-        return condition()
-    }
-
     private func run(
         _ state: String,
         _ variant: Variant,
