@@ -21,9 +21,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
         NSApp.servicesProvider = self
         NSUpdateDynamicServices()
-        // The menu bar extra needs the engine even when no window opens (warm proof: ext+swift).
-        let sharedApp = AppModel.shared
-        Task { await sharedApp?.start() }
+        // The menu bar extra needs the engine even when no window opens (warm proof: kotlin+swift).
+        let sharedModel = AppModel.shared
+        Task { await sharedModel?.start() }
         // Esc stops listening wherever focus is (a menu key equivalent alone is not
         // reliable for Escape).
         // Space plays the selected preview unless text is being edited.
