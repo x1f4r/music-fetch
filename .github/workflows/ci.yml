@@ -207,7 +207,6 @@ jobs:
         with:
           workspaces: core
           shared-key: wasm-v5
-          cache-workspace-crates: true
       - name: LLVM, wasm-bindgen-cli and RUSTFLAGS
         run: |
           echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
@@ -233,11 +232,21 @@ jobs:
       - name: Clippy (wasm32, the whole engine and its browser facade)
         working-directory: core
         run: cargo clippy -p mfcore-wasm --target wasm32-unknown-unknown --tests -- -D warnings
+      - name: Cache compiled wasm32 tests and browser module
+        id: wasm-built-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            core/build/wasm-tests
+            extension/src/engine/wasm
+            extension/public/engine/mfcore.wasm
+          key: wasm-built-v1-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/**', 'core/vendor/**') }}
       - name: Build wasm32 tests and browser engine module
+        if: steps.wasm-built-cache.outputs.cache-hit != 'true'
         working-directory: core
         run: |
-          # Use --features engine (net,store,decode) so wasm_decode, wasm_store, api and
-          # build.sh all share a single compilation of mfcore and its dependencies.
+          # Use --features engine (net,store,decode) so wasm_decode, wasm_store and api
+          # share a single compilation of mfcore and its dependencies.
           cargo test --no-run --message-format=json -p mfcore --target wasm32-unknown-unknown --profile wasm-dev \
             --no-default-features --features engine --test wasm_decode --test wasm_store > /tmp/mfcore-wasm-tests.json
           cargo test --no-run --message-format=json -p mfcore-wasm --target wasm32-unknown-unknown --profile wasm-dev \
@@ -246,9 +255,10 @@ jobs:
           STORE_WASM="$(jq -r 'select(.reason=="compiler-artifact" and .target.name=="wasm_store") | .executable // empty' /tmp/mfcore-wasm-tests.json | tail -n 1)"
           API_WASM="$(jq -r 'select(.reason=="compiler-artifact" and .target.name=="api") | .executable // empty' /tmp/mfcore-wasm-api.json | tail -n 1)"
           test -f "$DECODE_WASM" && test -f "$STORE_WASM" && test -f "$API_WASM"
-          echo "DECODE_WASM=$DECODE_WASM" >> "$GITHUB_ENV"
-          echo "STORE_WASM=$STORE_WASM" >> "$GITHUB_ENV"
-          echo "API_WASM=$API_WASM" >> "$GITHUB_ENV"
+          mkdir -p build/wasm-tests
+          cp "$DECODE_WASM" build/wasm-tests/wasm_decode.wasm
+          cp "$STORE_WASM" build/wasm-tests/wasm_store.wasm
+          cp "$API_WASM" build/wasm-tests/api.wasm
           crates/mfcore-wasm/build.sh --dev --no-opt
       - name: Tests (Node, live smoke, Chrome & Firefox Workers in parallel)
         working-directory: core
@@ -260,9 +270,9 @@ jobs:
           # CARGO_TARGET_DIR) so concurrent Node/Chrome/Firefox runs never share wbg-tmp.
           for suite in node chrome firefox; do
             mkdir -p "/tmp/wbg-$suite/tmp" "/tmp/wbg-$suite/target"
-            cp "$DECODE_WASM" "/tmp/wbg-$suite/wasm_decode.wasm"
-            cp "$STORE_WASM" "/tmp/wbg-$suite/wasm_store.wasm"
-            cp "$API_WASM" "/tmp/wbg-$suite/api.wasm"
+            cp build/wasm-tests/wasm_decode.wasm "/tmp/wbg-$suite/wasm_decode.wasm"
+            cp build/wasm-tests/wasm_store.wasm "/tmp/wbg-$suite/wasm_store.wasm"
+            cp build/wasm-tests/api.wasm "/tmp/wbg-$suite/api.wasm"
           done
 
           (
