@@ -123,7 +123,6 @@ jobs:
           key: screenshots-cas-v3-${{ matrix.os }}-${{ hashFiles('apple/project.yml', 'apple/MusicFetch/**', 'apple/MusicFetchTests/**', 'apple/MusicFetchUITests/**', 'core/Cargo.lock', 'core/crates/mfcore/**') }}
           restore-keys: |
             screenshots-cas-v3-${{ matrix.os }}-
-            screenshots-cas-v2-${{ matrix.os }}-
       - name: Environment
         run: |
           xcodebuild -version
@@ -177,7 +176,6 @@ jobs:
             pgrep -x Dock >/dev/null && break
             sleep 0.1
           done
-          system_profiler SPDisplaysDataType | grep -iE 'resolution|ui looks' || true
       - name: Unit tests and screenshots
         run: |
           scheme="MusicFetchUITests"
@@ -223,6 +221,7 @@ jobs:
         with:
           name: screenshots-${{ matrix.os }}
           path: build/shots
+          compression-level: 0
           retention-days: 14
 
   sheet:
@@ -232,6 +231,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/screenshot-sheet.py
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v8
         with:
           pattern: screenshots-macos-*
@@ -242,4 +244,5 @@ jobs:
         with:
           name: screenshots
           path: build/sheet
+          compression-level: 0
           retention-days: 14

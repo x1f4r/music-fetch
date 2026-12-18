@@ -108,33 +108,9 @@ nonisolated struct DemoState: Sendable {
         }
     }
 
+    /// Applies non-overlay model state (engine playback, library routes, fixtures).
     @MainActor
-    func apply(to app: AppModel) async {
-        // Screenshots show the window in front, active when the system allows it.
-        if !isTest, !offscreen {
-            applyAppearance()
-            #if DEBUG
-            let managedSession = DemoSessionHost.isActive
-            #else
-            let managedSession = false
-            #endif
-            if !managedSession {
-                NSApp.activate()
-                NSApp.windows.filter(\.isVisible).forEach { $0.orderFrontRegardless() }
-            }
-        }
-        let mainWindow = offscreen ? nil : Self.mainWindow()
-        if let windowSize, let window = mainWindow {
-            if window.appearance?.name != NSApp.appearance?.name {
-                window.appearance = NSApp.appearance
-            }
-            if abs(window.frame.width - windowSize.width) > 1 || abs(window.frame.height - windowSize.height) > 1 {
-                window.setContentSize(windowSize)
-                if let screen = window.screen ?? NSScreen.main {
-                    window.setFrameTopLeftPoint(NSPoint(x: screen.visibleFrame.minX + 16, y: screen.visibleFrame.maxY - 16))
-                }
-            }
-        }
+    func applyModelState(to app: AppModel) async {
         switch name {
         case "listening", "matching", "noMatch":
             app.listenNow(.microphone)
@@ -183,14 +159,31 @@ nonisolated struct DemoState: Sendable {
             app.listen.start(.hum)
         case "failed":
             app.listen.showForDemo(.failed(.mediaUnavailable, nil))
+        case "settings-general-custom":
+            app.setPreferredProvider(.custom, custom: CustomProvider(name: "Radio Archive", template: "https://radio.example.org/find?q="))
+        case "settings-melody-model":
+            (app.engine as? FakeEngine)?.setMelodyStatus(DemoFixtures.melodyStatusWithoutEncoder)
+            app.settings.refreshMelody()
+        case "settings-melody-downloading":
+            app.settings.downloadMelody()
+        default:
+            break
+        }
+        if let pane = settingsPane, !offscreen {
+            app.demoSettingsPane = pane
+        }
+    }
+
+    /// Presents sheets, alerts, or the Settings window after the model is mounted in SwiftUI.
+    @MainActor
+    func presentOverlayIfNeeded(on app: AppModel, mainWindow: NSWindow?) async -> NSWindow? {
+        switch name {
         case "melodyPrompt":
             app.showMelodyPrompt = true
         case "providers":
             app.presentProviderPanel()
         case "providers-custom":
             app.presentProviderPanel(startingWithCustom: true)
-        case "settings-general-custom":
-            app.setPreferredProvider(.custom, custom: CustomProvider(name: "Radio Archive", template: "https://radio.example.org/find?q="))
         case "lyrics":
             app.presentLyricSearch()
             app.lyricSearch?.text = "a few words I half remember"
@@ -199,9 +192,7 @@ nonisolated struct DemoState: Sendable {
             break
         }
         var targetWindow = mainWindow
-        if let pane = settingsPane, !offscreen {
-            // In memory only: the Settings window reads it instead of the stored pane.
-            app.demoSettingsPane = pane
+        if settingsPane != nil, !offscreen {
             await Self.waitUntil(timeout: .seconds(5)) { app.openSettingsAction != nil }
             NSApp.activate()
             app.openSettingsAction?()
@@ -210,24 +201,6 @@ nonisolated struct DemoState: Sendable {
                 settingsWin.appearance = NSApp.appearance
                 settingsWin.orderFrontRegardless()
                 targetWindow = settingsWin
-            }
-            if name == "settings-melody-model" {
-                (app.engine as? FakeEngine)?.setMelodyStatus(DemoFixtures.melodyStatusWithoutEncoder)
-                app.settings.refreshMelody()
-                await Self.waitUntil(timeout: .seconds(5)) {
-                    if case .available = app.settings.encoder { return true }
-                    return false
-                }
-            }
-            if name == "settings-melody-downloading" {
-                app.settings.downloadMelody()
-                await Self.waitUntil(timeout: .seconds(5)) {
-                    if case .downloading = app.settings.melodyState { return true }
-                    return false
-                }
-            }
-            if name == "settings-storage" {
-                await Self.waitUntil(timeout: .seconds(5)) { app.settings.storage != nil }
             }
             CATransaction.flush()
             try? await Task.sleep(for: .milliseconds(20))
@@ -239,17 +212,12 @@ nonisolated struct DemoState: Sendable {
                 settingsWin.setContentSize(NSSize(width: settingsWin.contentRect(forFrameRect: settingsWin.frame).width, height: fit.height))
             }
         }
-        if !isTest {
-            await waitForStateCondition(app, mainWindow: mainWindow)
-            if !offscreen, let targetWindow {
-                await Self.settleWindow(targetWindow, expectedSize: targetWindow === mainWindow ? windowSize : nil)
-            }
-            app.demoReady = true
-        }
+        return targetWindow
     }
 
+    /// Waits for model-level asynchronous state (FakeEngine bursts, storage/melody lookups).
     @MainActor
-    private func waitForStateCondition(_ app: AppModel, mainWindow: NSWindow?) async {
+    func waitForModelCondition(_ app: AppModel) async {
         switch name {
         case "listening":
             await Self.waitUntil { app.listen.stage == .listening && app.listen.signal.level > 0 }
@@ -274,6 +242,35 @@ nonisolated struct DemoState: Sendable {
                 app.listen.shown?.presentation == .collection && app.listen.shown?.isRunning == false
                     && (app.listen.shown?.listedSegments.count ?? 0) >= DemoFixtures.collectionSegments.count
             }
+        case "result":
+            await Self.waitUntil { app.listen.shown?.id == DemoFixtures.resultID }
+        case "candidates":
+            await Self.waitUntil { app.listen.shown?.id == DemoFixtures.humID }
+        case "candidates-unsure":
+            await Self.waitUntil { app.listen.shown?.id == DemoFixtures.unsureHumID }
+        case "session":
+            await Self.waitUntil { app.cachedSession(DemoFixtures.mixID) != nil }
+        case "settings-melody-model":
+            await Self.waitUntil(timeout: .seconds(5)) {
+                if case .available = app.settings.encoder { return true }
+                return false
+            }
+        case "settings-melody-downloading":
+            await Self.waitUntil(timeout: .seconds(5)) {
+                if case .downloading = app.settings.melodyState { return true }
+                return false
+            }
+        case "settings-storage":
+            await Self.waitUntil(timeout: .seconds(5)) { app.settings.storage != nil }
+        default:
+            break
+        }
+    }
+
+    /// Waits for UI overlays (sheets/alerts) attached to `mainWindow`.
+    @MainActor
+    func waitForOverlayCondition(_ app: AppModel, mainWindow: NSWindow?) async {
+        switch name {
         case "lyrics":
             await Self.waitUntil {
                 app.lyricSearch?.isSearching == false && !(app.lyricSearch?.results.isEmpty ?? true)
@@ -283,16 +280,47 @@ nonisolated struct DemoState: Sendable {
             if !offscreen, let mainWindow {
                 await Self.waitUntil { mainWindow.attachedSheet != nil }
             }
-        case "result":
-            await Self.waitUntil { app.listen.shown?.id == DemoFixtures.resultID }
-        case "candidates":
-            await Self.waitUntil { app.listen.shown?.id == DemoFixtures.humID }
-        case "candidates-unsure":
-            await Self.waitUntil { app.listen.shown?.id == DemoFixtures.unsureHumID }
-        case "session":
-            await Self.waitUntil { app.cachedSession(DemoFixtures.mixID) != nil }
         default:
             break
+        }
+    }
+
+    @MainActor
+    func apply(to app: AppModel) async {
+        // Screenshots show the window in front, active when the system allows it.
+        if !isTest, !offscreen {
+            applyAppearance()
+            #if DEBUG
+            let managedSession = DemoSessionHost.isActive
+            #else
+            let managedSession = false
+            #endif
+            if !managedSession {
+                NSApp.activate()
+                NSApp.windows.filter(\.isVisible).forEach { $0.orderFrontRegardless() }
+            }
+        }
+        let mainWindow = offscreen ? nil : Self.mainWindow()
+        if let windowSize, let window = mainWindow {
+            if window.appearance?.name != NSApp.appearance?.name {
+                window.appearance = NSApp.appearance
+            }
+            if abs(window.frame.width - windowSize.width) > 1 || abs(window.frame.height - windowSize.height) > 1 {
+                window.setContentSize(windowSize)
+                if let screen = window.screen ?? NSScreen.main {
+                    window.setFrameTopLeftPoint(NSPoint(x: screen.visibleFrame.minX + 16, y: screen.visibleFrame.maxY - 16))
+                }
+            }
+        }
+        await applyModelState(to: app)
+        await waitForModelCondition(app)
+        let targetWindow = await presentOverlayIfNeeded(on: app, mainWindow: mainWindow)
+        if !isTest {
+            await waitForOverlayCondition(app, mainWindow: mainWindow)
+            if !offscreen, let targetWindow {
+                await Self.settleWindow(targetWindow, expectedSize: targetWindow === mainWindow ? windowSize : nil)
+            }
+            app.demoReady = true
         }
     }
 
@@ -363,8 +391,7 @@ nonisolated struct DemoState: Sendable {
             sig += "|T:" + ToolbarGeometry(window: window).signature
             #endif
 
-            let dirty = window.viewsNeedDisplay || (window.attachedSheet?.viewsNeedDisplay ?? false)
-            if sizeOK && flushed && sig == lastSignature && !dirty {
+            if sizeOK && flushed && sig == lastSignature {
                 return
             }
             CATransaction.flush()
@@ -750,20 +777,27 @@ final class DemoSessionHost {
         demo.inspector = inspector
 
         let next = AppModel(demo: demo)
-        if !remountRoot {
-            next.openSettingsAction = savedOpenSettingsAction
-            next.openMainWindowAction = savedOpenMainWindowAction
-            next.windowWidthChanged(CGFloat(width), sidebarShown: true)
-        }
+        next.openSettingsAction = savedOpenSettingsAction
+        next.openMainWindowAction = savedOpenMainWindowAction
+        next.windowWidthChanged(CGFloat(width), sidebarShown: true)
+        // Populate engine, library and model state off-screen before SwiftUI mounts `next`
+        // so the window renders directly into the settled state in a single pass.
+        await next.prepareDemoModel()
         app = next
         generation += 1
         if remountRoot {
             rootID += 1
-            // 4. Wait for RootView's .task -> next.start() -> DemoState.apply + settleWindow.
-            await DemoState.waitUntil(timeout: .seconds(15)) { next.demoReady }
-        } else {
-            await next.start()
+            if state == "melodyPrompt" || state == "providers" || state == "providers-custom" || state == "lyrics" {
+                CATransaction.flush()
+                try? await Task.sleep(for: .milliseconds(16))
+            }
         }
+        let targetWindow = await demo.presentOverlayIfNeeded(on: next, mainWindow: mainWindow)
+        await demo.waitForOverlayCondition(next, mainWindow: mainWindow)
+        if let targetWindow {
+            await DemoState.settleWindow(targetWindow, expectedSize: targetWindow === mainWindow ? demo.windowSize : nil)
+        }
+        next.demoReady = true
 
         let captureWindow: NSWindow? = isSettings ? (DemoState.settingsWindow(excluding: mainWindow) ?? mainWindow) : mainWindow
         if let captureWindow {

@@ -15,8 +15,13 @@ final class Notifier: NSObject {
 
     override init() {
         // The notification center requires a real app bundle (not unit tests).
-        // Nor the offscreen layout harness.
-        center = Bundle.main.bundleURL.pathExtension == "app" && !RenderHarness.isActive ? UNUserNotificationCenter.current() : nil
+        // Nor the offscreen layout harness or single-process demo sessions.
+        #if DEBUG
+        let suppress = RenderHarness.isActive || DemoSessionHost.isActive
+        #else
+        let suppress = RenderHarness.isActive
+        #endif
+        center = Bundle.main.bundleURL.pathExtension == "app" && !suppress ? UNUserNotificationCenter.current() : nil
         super.init()
         center?.delegate = self
     }

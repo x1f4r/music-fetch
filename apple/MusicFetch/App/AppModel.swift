@@ -129,6 +129,24 @@ final class AppModel {
         await task.value
     }
 
+    #if DEBUG
+    /// Populates a demo `AppModel` (engine, library, and model state) before SwiftUI mounts
+    /// it so `DemoSessionHost` avoids intermediate software renders while `FakeEngine` runs.
+    func prepareDemoModel() async {
+        guard let demo else { return }
+        let task = Task {
+            engine = FakeEngine(scenario: demo.scenario, fast: demo.fast)
+            await library.refresh()
+            settings.refreshMelody()
+            settings.refreshStorage()
+            await demo.applyModelState(to: self)
+            await demo.waitForModelCondition(self)
+        }
+        starting = task
+        await task.value
+    }
+    #endif
+
     @ObservationIgnored private var starting: Task<Void, Never>?
 
     private func startEngine() async {
