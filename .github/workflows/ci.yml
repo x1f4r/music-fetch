@@ -521,10 +521,10 @@ jobs:
         with:
           lookup-only: true
           path: core/target/aarch64-apple-darwin/release-fast
-          key: apple-core-arm64-fast-v2-${{ hashFiles('core/Cargo.lock', 'core/rust-toolchain.toml') }}-${{ hashFiles('core/Cargo.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**', 'core/vendor/**') }}
+          key: apple-core-arm64-fast-v3-${{ hashFiles('core/Cargo.lock', 'core/rust-toolchain.toml') }}-${{ hashFiles('core/Cargo.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**', 'core/vendor/**') }}
           restore-keys: |
-            apple-core-arm64-fast-v2-${{ hashFiles('core/Cargo.lock', 'core/rust-toolchain.toml') }}-
-            apple-core-arm64-fast-v2-
+            apple-core-arm64-fast-v3-${{ hashFiles('core/Cargo.lock', 'core/rust-toolchain.toml') }}-
+            apple-core-arm64-fast-v3-
       - name: Restore incremental mfcore cache (x86_64)
         id: apple-core-inc-x86_64
         if: steps.apple-core-cache.outputs.cache-hit != 'true'
@@ -603,7 +603,6 @@ jobs:
           # pushes to main keep full release ThinLTO (cgu=1) and Swift whole-module optimization.
           MF_CORE_PROFILE: ${{ github.event_name == 'pull_request' && 'release-fast' || 'release' }}
           CARGO_INCREMENTAL: ${{ github.event_name == 'pull_request' && '1' || '0' }}
-          CARGO_NET_OFFLINE: ${{ startsWith(steps.apple-core-inc-arm64.outputs.cache-matched-key, format('apple-core-inc-arm64-v3-{0}-', hashFiles('core/Cargo.lock', 'core/rust-toolchain.toml'))) && 'true' || 'false' }}
           MF_SWIFT_COMPILATION_MODE: ${{ github.event_name == 'pull_request' && 'incremental' || 'wholemodule' }}
           MF_ENABLE_XCODE_CACHE: ${{ github.event_name == 'pull_request' && '1' || '0' }}
           MF_DERIVED_DATA: ${{ github.event_name == 'push' && format('{0}/apple/build/DerivedData-wmo', github.workspace) || '' }}
@@ -672,8 +671,9 @@ jobs:
             core/target/debug/uniffi-bindgen-swift
             core/target/debug/.uniffi-bindgen-swift.sha
             ~/.cargo/registry/index
+            ~/.cargo/registry/cache
             ~/.cargo/registry/src
-          key: apple-core-arm64-fast-v2-${{ hashFiles('core/Cargo.lock', 'core/rust-toolchain.toml') }}-${{ hashFiles('core/Cargo.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**', 'core/vendor/**') }}
+          key: apple-core-arm64-fast-v3-${{ hashFiles('core/Cargo.lock', 'core/rust-toolchain.toml') }}-${{ hashFiles('core/Cargo.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**', 'core/vendor/**') }}
       - name: Save incremental mfcore cache (x86_64)
         if: steps.apple-core-cache.outputs.cache-hit != 'true' && steps.apple-core-inc-x86_64.outputs.cache-hit != 'true' && (github.event_name == 'push' || steps.apple-core-inc-x86_64.outputs.cache-matched-key == '')
         uses: actions/cache/save@v6
