@@ -70,9 +70,7 @@ fn regex(pattern: &str) -> Regex {
 /// Artists are split, cleaned, sorted and deduplicated, so credit order and
 /// separators do not matter.
 pub fn fuzzy_key(title: &str, artist: &str) -> String {
-    let normalized_artists = normalize_artists(artist);
-    let normalized_title = normalize_title(title);
-    format!("fuzzy::{normalized_artists}::{normalized_title}")
+    format!("fuzzy::{}::{}", normalize_artists(artist), normalize_title(title))
 }
 
 /// The title part of the fuzzy key: no featured artists, no version suffixes,

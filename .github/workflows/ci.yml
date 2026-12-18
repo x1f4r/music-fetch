@@ -520,7 +520,19 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           lookup-only: true
-          path: core/target/aarch64-apple-darwin/release-fast
+          path: |
+            core/target/aarch64-apple-darwin/release-fast/deps
+            core/target/aarch64-apple-darwin/release-fast/build
+            core/target/aarch64-apple-darwin/release-fast/.fingerprint
+            core/target/aarch64-apple-darwin/release-fast/incremental
+            core/target/release-fast/deps
+            core/target/release-fast/build
+            core/target/release-fast/.fingerprint
+            core/target/debug/uniffi-bindgen-swift
+            core/target/debug/.uniffi-bindgen-swift.sha
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/src
           key: apple-core-arm64-fast-v3-${{ hashFiles('core/Cargo.lock', 'core/rust-toolchain.toml') }}-${{ hashFiles('core/Cargo.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**', 'core/vendor/**') }}
           restore-keys: |
             apple-core-arm64-fast-v3-${{ hashFiles('core/Cargo.lock', 'core/rust-toolchain.toml') }}-
