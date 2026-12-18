@@ -157,13 +157,10 @@ jobs:
         id: cas-cache
         uses: actions/cache/restore@v6
         with:
-          path: |
-            build/DerivedData/CompilationCache.noindex
-            build/DerivedData/Build/Intermediates.noindex/MusicFetch.build
-            build/DerivedData/Build/Intermediates.noindex/XCBuildData
-          key: screenshots-cas-v6-${{ matrix.os }}-${{ hashFiles('apple/project.yml', 'apple/MusicFetch/**', 'apple/MusicFetchTests/**', 'apple/MusicFetchUITests/**', 'core/Cargo.lock', 'core/crates/mfcore/**') }}
+          path: build/DerivedData/CompilationCache.noindex
+          key: screenshots-cas-v7-${{ matrix.os }}-${{ hashFiles('apple/project.yml', 'apple/MusicFetch/**', 'apple/MusicFetchTests/**', 'apple/MusicFetchUITests/**', 'core/Cargo.lock', 'core/crates/mfcore/**') }}
           restore-keys: |
-            screenshots-cas-v6-${{ matrix.os }}-
+            screenshots-cas-v7-${{ matrix.os }}-
       - name: Environment
         run: |
           xcodebuild -version
@@ -234,21 +231,18 @@ jobs:
             CODE_SIGN_IDENTITY=- \
             COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf GCC_GENERATE_DEBUGGING_SYMBOLS=NO SWIFT_EMIT_LOC_STRINGS=NO \
             COMPILATION_CACHE_ENABLE_CACHING=YES SWIFT_ENABLE_PREFIX_MAPPING=YES CLANG_ENABLE_PREFIX_MAPPING=YES \
-            | grep --line-buffered -E '^(CompileSwiftSources|Ld |CodeSign )|error:|failed|passed|Executed|Testing started|timing:|\*\*'
+            | grep --line-buffered -E '^(CompileSwiftSources|Ld |CodeSign )|error:|failed|passed|Executed|Testing started|timing:|cacheable tasks|\*\*'
           test "${PIPESTATUS[0]}" -eq 0
           pngs="$(find build/shots -maxdepth 1 -name '*.png' | wc -l | tr -d ' ')"
           jsons="$(find build/shots -maxdepth 1 -name '*.json' | wc -l | tr -d ' ')"
           echo "Collected $pngs PNGs and $jsons geometry JSONs"
           test "$pngs" -ge 86 && test "$jsons" -ge 62
       - name: Save Swift CompilationCache
-        if: steps.cas-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || !startsWith(steps.cas-cache.outputs.cache-matched-key, format('screenshots-cas-v6-{0}-', matrix.os)))
+        if: steps.cas-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || !startsWith(steps.cas-cache.outputs.cache-matched-key, format('screenshots-cas-v7-{0}-', matrix.os)))
         uses: actions/cache/save@v6
         with:
-          path: |
-            build/DerivedData/CompilationCache.noindex
-            build/DerivedData/Build/Intermediates.noindex/MusicFetch.build
-            build/DerivedData/Build/Intermediates.noindex/XCBuildData
-          key: screenshots-cas-v6-${{ matrix.os }}-${{ hashFiles('apple/project.yml', 'apple/MusicFetch/**', 'apple/MusicFetchTests/**', 'apple/MusicFetchUITests/**', 'core/Cargo.lock', 'core/crates/mfcore/**') }}
+          path: build/DerivedData/CompilationCache.noindex
+          key: screenshots-cas-v7-${{ matrix.os }}-${{ hashFiles('apple/project.yml', 'apple/MusicFetch/**', 'apple/MusicFetchTests/**', 'apple/MusicFetchUITests/**', 'core/Cargo.lock', 'core/crates/mfcore/**') }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:

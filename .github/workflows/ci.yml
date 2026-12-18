@@ -354,12 +354,69 @@ jobs:
           # PR builds use Cargo.toml's release-fast profile (opt-level=3, cgu=16, no LTO)
           # because 2-ABI ThinLTO took >11 min on core/ changes; main keeps full release LTO.
           MF_CORE_PROFILE: ${{ github.event_name == 'pull_request' && 'release-fast' || 'release' }}
+          MF_GRADLE_JVMARGS: "-Xmx8g -XX:+UseParallelGC -Dfile.encoding=UTF-8"
+          # On PRs, lintVitalRelease runs in parallel in the `Android lint` job so R8
+          # and LintVital do not contend for CPU/heap on one runner; main keeps both here.
+          MF_GRADLE_EXTRA_ARGS: ${{ github.event_name == 'pull_request' && '-x lintVitalRelease' || '' }}
         run: scripts/build-android-app.sh --unsigned
       - uses: actions/upload-artifact@v7
         with:
           name: android-apk
           path: dist/*.apk
           if-no-files-found: error
+
+  android-lint:
+    name: Android lint
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    env:
+      ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/29.0.14206865
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v7
+      - name: Restore compiled Android core
+        id: android-core-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            android/core/src/main/jniLibs
+            android/core/src/main/kotlin/app/musicfetch/core/mfcore.kt
+          key: android-core-v1-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**', 'core/vendor/**', 'scripts/build-core-android.sh', 'scripts/lib/rust-env.sh') }}
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-python@v6
+        id: python
+        with:
+          python-version: "3.13"
+      - uses: ./.github/actions/setup-rust
+        if: steps.android-core-cache.outputs.cache-hit != 'true'
+        with:
+          targets: "aarch64-linux-android x86_64-linux-android"
+      - uses: Swatinem/rust-cache@v2
+        if: steps.android-core-cache.outputs.cache-hit != 'true'
+        with:
+          workspaces: core
+          shared-key: android-v2
+          save-if: "false"
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+          cache-read-only: true
+      - name: Build Android core (fallback on core/ changes)
+        if: steps.android-core-cache.outputs.cache-hit != 'true'
+        env:
+          MF_CORE_PROFILE: release-fast
+        run: scripts/build-core-android.sh --profile release-fast
+      - name: Lint (vital release)
+        env:
+          MF_BUILD_PYTHON: ${{ steps.python.outputs.python-path }}
+        run: |
+          scripts/fetch-android-runtime.sh
+          android/gradlew -p android --console=plain -Pmusicfetch.abis=arm64-v8a,x86_64 \
+            "-Dorg.gradle.jvmargs=-Xmx8g -XX:+UseParallelGC -Dfile.encoding=UTF-8" \
+            :app:lintVitalRelease
 
   macos:
     name: macOS app
@@ -475,12 +532,9 @@ jobs:
         id: macos-swift-cache
         uses: actions/cache/restore@v6
         with:
-          path: |
-            apple/build/DerivedData/CompilationCache.noindex
-            apple/build/DerivedData/Build/Intermediates.noindex/MusicFetch.build
-            apple/build/DerivedData/Build/Intermediates.noindex/XCBuildData
-          key: macos-swift-cas-v4-${{ runner.os }}-xcode26.6-${{ hashFiles('apple/**/*.swift', 'apple/project.yml') }}
-          restore-keys: macos-swift-cas-v4-${{ runner.os }}-xcode26.6-
+          path: apple/build/DerivedData/CompilationCache.noindex
+          key: macos-swift-cas-v5-${{ runner.os }}-xcode26.6-${{ hashFiles('apple/**/*.swift', 'apple/project.yml') }}
+          restore-keys: macos-swift-cas-v5-${{ runner.os }}-xcode26.6-
       - name: XcodeGen
         run: |
           xcodebuild -version
@@ -581,11 +635,8 @@ jobs:
         if: steps.macos-swift-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || steps.macos-swift-cache.outputs.cache-matched-key == '')
         uses: actions/cache/save@v6
         with:
-          path: |
-            apple/build/DerivedData/CompilationCache.noindex
-            apple/build/DerivedData/Build/Intermediates.noindex/MusicFetch.build
-            apple/build/DerivedData/Build/Intermediates.noindex/XCBuildData
-          key: macos-swift-cas-v4-${{ runner.os }}-xcode26.6-${{ hashFiles('apple/**/*.swift', 'apple/project.yml') }}
+          path: apple/build/DerivedData/CompilationCache.noindex
+          key: macos-swift-cas-v5-${{ runner.os }}-xcode26.6-${{ hashFiles('apple/**/*.swift', 'apple/project.yml') }}
       - name: Verify signature and Release binary isolation
         run: |
           codesign --verify --deep --strict "dist/Music Fetch.app"

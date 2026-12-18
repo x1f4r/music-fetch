@@ -150,7 +150,16 @@ else
 fi
 
 echo "==> assembleRelease"
-"$ANDROID_DIR/gradlew" -p "$ANDROID_DIR" --console=plain "-Pmusicfetch.abis=$abis" :app:assembleRelease
+gradle_extra_args=()
+if [[ -n "${MF_GRADLE_JVMARGS:-}" ]]; then
+  gradle_extra_args+=("-Dorg.gradle.jvmargs=$MF_GRADLE_JVMARGS")
+fi
+if [[ -n "${MF_GRADLE_EXTRA_ARGS:-}" ]]; then
+  read -r -a _mf_extra <<< "$MF_GRADLE_EXTRA_ARGS"
+  gradle_extra_args+=("${_mf_extra[@]}")
+fi
+"$ANDROID_DIR/gradlew" -p "$ANDROID_DIR" --console=plain "-Pmusicfetch.abis=$abis" \
+  ${gradle_extra_args[@]+"${gradle_extra_args[@]}"} :app:assembleRelease
 
 outputs="$ANDROID_DIR/app/build/outputs/apk/release"
 if (( unsigned )); then

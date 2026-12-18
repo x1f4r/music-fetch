@@ -121,6 +121,7 @@ if ! xcodebuild build \
   die "xcodebuild failed (full log: ${XCODEBUILD_LOG#"$ROOT_DIR"/})"
 fi
 grep -E '^/.+: warning:' "$XCODEBUILD_LOG" | sort -u || true
+grep -E 'cacheable tasks' "$XCODEBUILD_LOG" || true
 [[ -d "$BUILT_APP" ]] || die "xcodebuild did not produce $BUILT_APP"
 
 # 4. Assemble dist/Music Fetch.app with the runtime.
