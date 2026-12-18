@@ -15,6 +15,9 @@
 #[cfg(feature = "ffi")]
 uniffi::setup_scaffolding!();
 
+#[allow(dead_code)]
+const _CI_RUST_TOUCH_PROBE: u8 = 1;
+
 pub mod audio;
 pub mod catalog;
 pub mod config;

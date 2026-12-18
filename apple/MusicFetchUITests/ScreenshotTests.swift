@@ -139,14 +139,13 @@ final class ScreenshotTests: XCTestCase {
             // The Listen split button's method menu.
             run("result", variant, in: session, windowReady: &windowReady) { app, window, _ in
                 let toolbar = window.toolbars.firstMatch
-                let chevron = toolbar.menuButtons["chevron.down"].firstMatch
-                if chevron.exists {
-                    chevron.click()
+                let namedMenu = toolbar.menuButtons["Other Ways to Identify"].firstMatch
+                if namedMenu.exists {
+                    namedMenu.click()
                 } else {
-                    let namedChevron = toolbar.descendants(matching: .any)
-                        .matching(NSPredicate(format: "label == %@", "Other Ways to Identify")).firstMatch
-                    if namedChevron.exists {
-                        namedChevron.click()
+                    let chevron = toolbar.menuButtons["chevron.down"].firstMatch
+                    if chevron.exists {
+                        chevron.click()
                     } else if let listen = self.toolbarListen(in: window) {
                         listen.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).click()
                     } else {
@@ -169,7 +168,7 @@ final class ScreenshotTests: XCTestCase {
             }
             // The sidebar's Listen row returns to the stage too.
             run("result", variant, in: session, windowReady: &windowReady) { _, window, frame in
-                let target = self.element("mf.sidebar.listen", in: window)
+                let target = window.outlines.firstMatch.descendants(matching: .any).matching(identifier: "mf.sidebar.listen").firstMatch
                 target.click()
                 let settled = session.awaitInteraction(expect: "stage")
                 XCTAssertNotNil(settled, "result \(variant.name): the sidebar's Listen row did not return to the stage")
@@ -185,7 +184,7 @@ final class ScreenshotTests: XCTestCase {
             }
             // Clicking a live answer while humming stops and selects it in the final list.
             run("hum-answers", variant, in: session, windowReady: &windowReady) { _, window, frame in
-                let answer = window.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Dancing Queen")).firstMatch
+                let answer = window.groups["mf.liveAnswers"].buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Dancing Queen")).firstMatch
                 answer.click()
                 let settled = session.awaitInteraction(expect: "hum-answers-chosen")
                 XCTAssertNotNil(settled, "hum-answers \(variant.name): the final list did not appear")

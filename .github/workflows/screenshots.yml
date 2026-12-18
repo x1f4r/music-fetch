@@ -192,7 +192,7 @@ jobs:
             -destination 'platform=macOS,arch=arm64' -derivedDataPath build/DerivedData \
             CODE_SIGN_IDENTITY=- \
             COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf GCC_GENERATE_DEBUGGING_SYMBOLS=NO SWIFT_EMIT_LOC_STRINGS=NO \
-            COMPILATION_CACHE_ENABLE_CACHING=YES \
+            COMPILATION_CACHE_ENABLE_CACHING=YES SWIFT_ENABLE_PREFIX_MAPPING=YES CLANG_ENABLE_PREFIX_MAPPING=YES \
             | grep --line-buffered -E 'error:|failed|passed|Executed|Testing started|timing:|\*\*'
           test "${PIPESTATUS[0]}" -eq 0
           pngs="$(find build/shots -maxdepth 1 -name '*.png' | wc -l | tr -d ' ')"
