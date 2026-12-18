@@ -31,17 +31,41 @@ concurrency:
 
 jobs:
   shots:
-    name: Screenshots (${{ matrix.os }})
+    name: Screenshots (${{ matrix.label }})
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: macos-26
+            label: macos-26 (1/2)
             xcode: /Applications/Xcode_26.6.app
             swift_core_key: xcode26.6-universal
+            shard: "1"
+            artifact: screenshots-macos-26-1
+            scheme: MusicFetchUITests
+            expected_pngs: 62
+            expected_jsons: 62
+            save_cas: false
+          - os: macos-26
+            label: macos-26 (2/2)
+            xcode: /Applications/Xcode_26.6.app
+            swift_core_key: xcode26.6-universal
+            shard: "2"
+            artifact: screenshots-macos-26-2
+            scheme: MusicFetchUITests
+            expected_pngs: 24
+            expected_jsons: 0
+            save_cas: true
           - os: macos-15
+            label: macos-15
             xcode: /Applications/Xcode_26.3.app
             swift_core_key: xcode26.3-arm64
+            shard: all
+            artifact: screenshots-macos-15
+            scheme: MusicFetchAllTests
+            expected_pngs: 86
+            expected_jsons: 62
+            save_cas: true
     runs-on: ${{ matrix.os }}
     env:
       DEVELOPER_DIR: ${{ matrix.xcode }}/Contents/Developer
@@ -219,17 +243,11 @@ jobs:
           done
       - name: Unit tests and screenshots
         run: |
-          scheme="MusicFetchUITests"
-          # Run the 86 Swift unit tests on macos-15 (whose non-Liquid-Glass screenshot
-          # capture finishes ~70-90 s ahead of macos-26) so both OS jobs stay balanced.
-          if [[ "${{ matrix.os }}" == "macos-15" ]]; then
-            scheme="MusicFetchAllTests"
-          fi
           rm -rf build/shots
           mkdir -p build/shots
-          printf '%s\n%s\n' "${{ github.workspace }}/build/shots" "${{ matrix.os }}" > /tmp/mf-shots-out.txt
+          printf '%s\n%s\n%s\n' "${{ github.workspace }}/build/shots" "${{ matrix.os }}" "${{ matrix.shard }}" > /tmp/mf-shots-out.txt
           trap 'rm -f /tmp/mf-shots-out.txt' EXIT
-          xcodebuild test -project apple/MusicFetch.xcodeproj -scheme "$scheme" -configuration Debug \
+          xcodebuild test -project apple/MusicFetch.xcodeproj -scheme "${{ matrix.scheme }}" -configuration Debug \
             -destination 'platform=macOS,arch=arm64' -derivedDataPath build/DerivedData \
             CODE_SIGN_IDENTITY=- \
             COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf GCC_GENERATE_DEBUGGING_SYMBOLS=NO SWIFT_EMIT_LOC_STRINGS=NO \
@@ -239,9 +257,9 @@ jobs:
           pngs="$(find build/shots -maxdepth 1 -name '*.png' | wc -l | tr -d ' ')"
           jsons="$(find build/shots -maxdepth 1 -name '*.json' | wc -l | tr -d ' ')"
           echo "Collected $pngs PNGs and $jsons geometry JSONs"
-          test "$pngs" -ge 86 && test "$jsons" -ge 62
+          test "$pngs" -ge "${{ matrix.expected_pngs }}" && test "$jsons" -ge "${{ matrix.expected_jsons }}"
       - name: Save Swift CompilationCache
-        if: steps.cas-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || !startsWith(steps.cas-cache.outputs.cache-matched-key, format('screenshots-cas-v8-{0}-', matrix.os)))
+        if: matrix.save_cas && steps.cas-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || !startsWith(steps.cas-cache.outputs.cache-matched-key, format('screenshots-cas-v8-{0}-', matrix.os)))
         uses: actions/cache/save@v6
         with:
           path: build/DerivedData/CompilationCache.noindex
@@ -249,7 +267,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: screenshots-${{ matrix.os }}
+          name: ${{ matrix.artifact }}
           path: build/shots
           compression-level: 0
           retention-days: 14
@@ -269,7 +287,20 @@ jobs:
           pattern: screenshots-macos-*
           path: build/shots
       - name: Contact sheet
-        run: python3 scripts/screenshot-sheet.py sheet --out build/sheet build/shots/screenshots-macos-26 build/shots/screenshots-macos-15
+        run: |
+          mkdir -p build/shots/screenshots-macos-26
+          for dir in build/shots/screenshots-macos-26-*; do
+            [ -d "$dir" ] && cp -a "$dir"/. build/shots/screenshots-macos-26/
+          done
+          python3 scripts/screenshot-sheet.py sheet --out build/sheet build/shots/screenshots-macos-26 build/shots/screenshots-macos-15
+          if [[ "${{ needs.shots.result }}" == "success" ]]; then
+            for dir in build/shots/screenshots-macos-26 build/shots/screenshots-macos-15; do
+              pngs="$(find "$dir" -maxdepth 1 -name '*.png' | wc -l | tr -d ' ')"
+              jsons="$(find "$dir" -maxdepth 1 -name '*.json' | wc -l | tr -d ' ')"
+              echo "$dir: $pngs PNGs, $jsons geometry JSONs"
+              test "$pngs" -ge 86 && test "$jsons" -ge 62
+            done
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: screenshots

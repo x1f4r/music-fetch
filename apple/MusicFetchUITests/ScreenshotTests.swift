@@ -47,6 +47,23 @@ final class ScreenshotTests: XCTestCase {
 
     private static var sharedSession: DemoSessionClient?
 
+    /// Optional CI shard ("1" = main window states, "2" = interactions + settings, "all" = everything).
+    private static let shotShard: String = {
+        if let env = ProcessInfo.processInfo.environment["MF_SHOT_SHARD"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !env.isEmpty
+        {
+            return env
+        }
+        if let cfg = try? String(contentsOfFile: "/tmp/mf-shots-out.txt", encoding: .utf8) {
+            let lines = cfg.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+            if lines.count > 2 {
+                let value = lines[2].trimmingCharacters(in: .whitespacesAndNewlines)
+                if !value.isEmpty { return value }
+            }
+        }
+        return "all"
+    }()
+
     private static func session() -> DemoSessionClient {
         if let existing = sharedSession { return existing }
         let created = DemoSessionClient()
@@ -89,7 +106,11 @@ final class ScreenshotTests: XCTestCase {
         let settingsPairs: [(String, Variant)] = Self.settingsStates
             .filter { only?.contains($0) ?? true }
             .flatMap { state in Variant.pair.map { (state, $0) } }
-        let orderedPairs = mainPairs + settingsPairs
+        let orderedPairs: [(String, Variant)] = switch Self.shotShard {
+        case "1": mainPairs
+        case "2": settingsPairs
+        default: mainPairs + settingsPairs
+        }
         let session = Self.session()
         var switchTime: TimeInterval = 0
         var grabTime: TimeInterval = 0
@@ -128,6 +149,7 @@ final class ScreenshotTests: XCTestCase {
 
     /// Menus, hover, method switching and back navigation, driven like a person would.
     func testInteractions() throws {
+        if Self.shotShard == "1" { return }
         let tStart = Date()
         let session = Self.session()
         var windowReady = false
