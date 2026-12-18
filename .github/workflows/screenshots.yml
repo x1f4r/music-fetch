@@ -38,10 +38,10 @@ jobs:
         include:
           - os: macos-26
             xcode: /Applications/Xcode_26.6.app
-            swift_core_key: xcode26.6-arm64
+            swift_core_key: xcode26.6-universal
           - os: macos-15
             xcode: /Applications/Xcode_26.3.app
-            swift_core_key: xcode26.3-universal
+            swift_core_key: xcode26.3-arm64
     runs-on: ${{ matrix.os }}
     env:
       DEVELOPER_DIR: ${{ matrix.xcode }}/Contents/Developer
@@ -139,12 +139,12 @@ jobs:
         env:
           MF_CORE_PROFILE: release-fast
           CARGO_INCREMENTAL: "1"
-        run: scripts/build-core-apple.sh --profile release-fast --archs arm64
+        run: scripts/build-core-apple.sh --profile release-fast --archs arm64 --skip-xcframework
       - name: Prepare precompiled MusicFetchCore Swift module
         if: steps.apple-core-cache.outputs.cache-hit == 'true'
         run: scripts/build-swift-core.sh --archs arm64
       - name: Save precompiled MusicFetchCore Swift module
-        if: matrix.os == 'macos-26' && steps.swift-core-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || steps.swift-core-cache.outputs.cache-matched-key == '')
+        if: matrix.os == 'macos-15' && steps.swift-core-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || steps.swift-core-cache.outputs.cache-matched-key == '')
         uses: actions/cache/save@v6
         with:
           path: |
@@ -157,10 +157,13 @@ jobs:
         id: cas-cache
         uses: actions/cache/restore@v6
         with:
-          path: build/DerivedData/CompilationCache.noindex
-          key: screenshots-cas-v5-${{ matrix.os }}-${{ hashFiles('apple/project.yml', 'apple/MusicFetch/**', 'apple/MusicFetchTests/**', 'apple/MusicFetchUITests/**', 'core/Cargo.lock', 'core/crates/mfcore/**') }}
+          path: |
+            build/DerivedData/CompilationCache.noindex
+            build/DerivedData/Build/Intermediates.noindex/MusicFetch.build
+            build/DerivedData/Build/Intermediates.noindex/XCBuildData
+          key: screenshots-cas-v6-${{ matrix.os }}-${{ hashFiles('apple/project.yml', 'apple/MusicFetch/**', 'apple/MusicFetchTests/**', 'apple/MusicFetchUITests/**', 'core/Cargo.lock', 'core/crates/mfcore/**') }}
           restore-keys: |
-            screenshots-cas-v5-${{ matrix.os }}-
+            screenshots-cas-v6-${{ matrix.os }}-
       - name: Environment
         run: |
           xcodebuild -version
@@ -185,7 +188,7 @@ jobs:
             chmod +x /tmp/mf-tools/displayplacer
             echo "/tmp/mf-tools" >> "$GITHUB_PATH"
           fi
-          xcodegen generate --spec apple/project.yml --quiet
+          xcodegen generate --spec apple/project.yml --use-cache --quiet
       - name: Allow UI automation
         run: sudo automationmodetool enable-automationmode-without-authentication || true
       # The runners start at 1024 x 768; the windows need 1440 x 760 and no Dock over them.
@@ -217,9 +220,9 @@ jobs:
       - name: Unit tests and screenshots
         run: |
           scheme="MusicFetchUITests"
-          # Run the 86 Swift unit tests on macos-15 (which otherwise finishes ~90 s
-          # ahead of macos-26) so both OS matrix jobs finish balanced in parallel.
-          if [[ "${{ matrix.os }}" == "macos-15" ]]; then
+          # Run the 86 Swift unit tests on the faster macos-26 runner so both OS
+          # matrix jobs finish balanced in parallel.
+          if [[ "${{ matrix.os }}" == "macos-26" ]]; then
             scheme="MusicFetchAllTests"
           fi
           rm -rf build/shots
@@ -238,11 +241,14 @@ jobs:
           echo "Collected $pngs PNGs and $jsons geometry JSONs"
           test "$pngs" -ge 86 && test "$jsons" -ge 62
       - name: Save Swift CompilationCache
-        if: steps.cas-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || !startsWith(steps.cas-cache.outputs.cache-matched-key, format('screenshots-cas-v5-{0}-', matrix.os)))
+        if: steps.cas-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || !startsWith(steps.cas-cache.outputs.cache-matched-key, format('screenshots-cas-v6-{0}-', matrix.os)))
         uses: actions/cache/save@v6
         with:
-          path: build/DerivedData/CompilationCache.noindex
-          key: screenshots-cas-v5-${{ matrix.os }}-${{ hashFiles('apple/project.yml', 'apple/MusicFetch/**', 'apple/MusicFetchTests/**', 'apple/MusicFetchUITests/**', 'core/Cargo.lock', 'core/crates/mfcore/**') }}
+          path: |
+            build/DerivedData/CompilationCache.noindex
+            build/DerivedData/Build/Intermediates.noindex/MusicFetch.build
+            build/DerivedData/Build/Intermediates.noindex/XCBuildData
+          key: screenshots-cas-v6-${{ matrix.os }}-${{ hashFiles('apple/project.yml', 'apple/MusicFetch/**', 'apple/MusicFetchTests/**', 'apple/MusicFetchUITests/**', 'core/Cargo.lock', 'core/crates/mfcore/**') }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:

@@ -6,8 +6,7 @@ import MusicFetchCore
 /// committing pending deletes at quit.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
-        let demo = AppModel.shared?.demo
-        demo?.applyAppearance()
+        AppModel.shared?.demo?.applyAppearance()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

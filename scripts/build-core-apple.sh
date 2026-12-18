@@ -2,7 +2,7 @@
 # Build mfcore as a universal (arm64 + x86_64) static library for macOS 15 and later
 # and refresh the local Swift package that wraps it.
 #
-#   scripts/build-core-apple.sh [--debug | --profile <name>] [--archs arm64,x86_64]
+#   scripts/build-core-apple.sh [--debug | --profile <name>] [--archs arm64,x86_64] [--skip-xcframework]
 #
 # Outputs (gitignored):
 #   apple/MusicFetchCore/MfCoreFFI.xcframework                         libmfcore.a (arm64, x86_64) + MfCoreFFI.h + module.modulemap
@@ -29,9 +29,11 @@ PACKAGE_DIR="$ROOT_DIR/apple/MusicFetchCore"
 STAGE_DIR="$ROOT_DIR/apple/build/core"
 ARCHS_ARG="arm64,x86_64"
 PROFILE="${MF_CORE_PROFILE:-release}"
+SKIP_XCFRAMEWORK=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --debug) PROFILE="debug" ;;
+    --skip-xcframework) SKIP_XCFRAMEWORK=1 ;;
     --profile)
       [[ $# -ge 2 ]] || { echo "error: --profile needs a value" >&2; exit 2; }
       PROFILE="$2"
@@ -49,7 +51,7 @@ while [[ $# -gt 0 ]]; do
       exit 0
       ;;
     *)
-      echo "usage: $0 [--debug | --profile <name>] [--archs arm64,x86_64]" >&2
+      echo "usage: $0 [--debug | --profile <name>] [--archs arm64,x86_64] [--skip-xcframework]" >&2
       exit 2
       ;;
   esac
@@ -117,19 +119,20 @@ CARGO_LOG="$STAGE_DIR/cargo-$PROFILE-${TARGETS[0]}.log"
 # Bindgen reads the UniFFI metadata from a single-architecture library.
 METADATA_LIB="${thin_libs[0]}"
 
-LIB="$STAGE_DIR/universal-$PROFILE/libmfcore.a"
-mkdir -p "$(dirname "$LIB")"
 if ((${#thin_libs[@]} == 1)); then
-  fast_cp "${thin_libs[0]}" "$LIB.tmp"
+  LIB="${thin_libs[0]}"
+  archs="${ARCH_LIST[0]}"
 else
+  LIB="$STAGE_DIR/universal-$PROFILE/libmfcore.a"
+  mkdir -p "$(dirname "$LIB")"
   lipo -create "${thin_libs[@]}" -output "$LIB.tmp"
+  # Keep the old file (and its mtime) when nothing changed, so the xcframework stamp holds.
+  if [[ -f "$LIB" ]] && cmp -s "$LIB.tmp" "$LIB"; then rm -f "$LIB.tmp"; else mv "$LIB.tmp" "$LIB"; fi
+  archs="$(lipo -archs "$LIB")"
+  for arch in "${ARCH_LIST[@]}"; do
+    [[ " $archs " == *" $arch "* ]] || die "library lacks $arch (has: $archs)"
+  done
 fi
-# Keep the old file (and its mtime) when nothing changed, so the xcframework stamp holds.
-if [[ -f "$LIB" ]] && cmp -s "$LIB.tmp" "$LIB"; then rm -f "$LIB.tmp"; else mv "$LIB.tmp" "$LIB"; fi
-archs="$(lipo -archs "$LIB")"
-for arch in "${ARCH_LIST[@]}"; do
-  [[ " $archs " == *" $arch "* ]] || die "library lacks $arch (has: $archs)"
-done
 log "Library: $archs ($(du -h "$LIB" | cut -f 1))"
 
 # 2. Native libraries the static library needs at link time.
@@ -232,65 +235,68 @@ else
   log "Wrote ${SWIFT_FILE#"$ROOT_DIR"/}"
 fi
 
-# 5. XCFramework (only when the library, header or module map changed).
-stamp="$(
-  {
-    stat -f '%m %z' "$LIB"
-    shasum -a 256 "$GEN_DIR/headers/$FFI_MODULE.h" "$modulemap" | cut -d ' ' -f 1
-    echo "$PROFILE"
-    echo "$ARCHS_ARG"
-  } | shasum -a 256 | cut -d ' ' -f 1
-)"
-STAMP_FILE="$STAGE_DIR/xcframework.stamp"
-expected_slice="macos-arm64_x86_64"
-if ((${#TARGETS[@]} == 1)); then
-  if [[ "${ARCH_LIST[0]}" == "arm64" ]]; then
-    expected_slice="macos-arm64"
-  else
-    expected_slice="macos-x86_64"
-  fi
-fi
-if [[ -d "$XCFRAMEWORK" && -f "$STAMP_FILE" && "$(cat "$STAMP_FILE")" == "$stamp" ]]; then
-  log "XCFramework unchanged"
-elif [[ -f "$XCFRAMEWORK/Info.plist" && -f "$XCFRAMEWORK/$expected_slice/libmfcore.a" \
-  && -f "$XCFRAMEWORK/$expected_slice/Headers/$FFI_MODULE.h" \
-  && -f "$XCFRAMEWORK/$expected_slice/Headers/module.modulemap" ]] \
-  && grep -q "<string>$expected_slice</string>" "$XCFRAMEWORK/Info.plist" \
-  && cmp -s "$GEN_DIR/headers/$FFI_MODULE.h" "$XCFRAMEWORK/$expected_slice/Headers/$FFI_MODULE.h" \
-  && cmp -s "$modulemap" "$XCFRAMEWORK/$expected_slice/Headers/module.modulemap"; then
-  # Fast path: headers and slice layout are identical; replace only libmfcore.a in place
-  # so Xcode skips recompiling MusicFetchCore.swift and only re-links the app binary.
-  fast_cp "$LIB" "$XCFRAMEWORK/$expected_slice/libmfcore.a"
-  printf '%s\n' "$stamp" >"$STAMP_FILE"
-  log "Updated ${XCFRAMEWORK#"$ROOT_DIR"/}/$expected_slice/libmfcore.a in place ($(du -sh "$XCFRAMEWORK" | cut -f 1))"
-else
-  # Preserve header/modulemap mtimes when content is unchanged so Xcode does not
-  # recompile MusicFetchCore.swift unnecessarily when only libmfcore.a is rebuilt.
-  old_headers=""
-  existing_headers="$(find "$XCFRAMEWORK" -maxdepth 2 -type d -name Headers 2>/dev/null | head -n 1 || true)"
-  if [[ -n "$existing_headers" ]]; then
-    old_headers="$STAGE_DIR/prev-headers"
-    rm -rf "$old_headers"
-    cp -Rp "$existing_headers" "$old_headers"
-  fi
-  staged="$STAGE_DIR/$FFI_MODULE.xcframework"
-  rm -rf "$staged"
-  xcodebuild -create-xcframework -library "$LIB" -headers "$GEN_DIR/headers" -output "$staged" >/dev/null
-  if [[ -n "$old_headers" ]]; then
-    new_headers="$(find "$staged" -maxdepth 2 -type d -name Headers 2>/dev/null | head -n 1 || true)"
-    if [[ -n "$new_headers" ]]; then
-      for f in "$FFI_MODULE.h" module.modulemap; do
-        if [[ -f "$old_headers/$f" && -f "$new_headers/$f" ]] && cmp -s "$old_headers/$f" "$new_headers/$f"; then
-          touch -r "$old_headers/$f" "$new_headers/$f"
-        fi
-      done
+# 5. XCFramework (only when needed and the library, header or module map changed).
+if ((!SKIP_XCFRAMEWORK)); then
+  stamp="$(
+    {
+      stat -f '%m %z' "$LIB"
+      shasum -a 256 "$GEN_DIR/headers/$FFI_MODULE.h" "$modulemap" | cut -d ' ' -f 1
+      echo "$PROFILE"
+      echo "$ARCHS_ARG"
+    } | shasum -a 256 | cut -d ' ' -f 1
+  )"
+  STAMP_FILE="$STAGE_DIR/xcframework.stamp"
+  expected_slice="macos-arm64_x86_64"
+  if ((${#TARGETS[@]} == 1)); then
+    if [[ "${ARCH_LIST[0]}" == "arm64" ]]; then
+      expected_slice="macos-arm64"
+    else
+      expected_slice="macos-x86_64"
     fi
-    rm -rf "$old_headers"
   fi
-  rm -rf "$XCFRAMEWORK"
-  mv "$staged" "$XCFRAMEWORK"
-  printf '%s\n' "$stamp" >"$STAMP_FILE"
-  log "Wrote ${XCFRAMEWORK#"$ROOT_DIR"/} ($(du -sh "$XCFRAMEWORK" | cut -f 1))"
+  if [[ -d "$XCFRAMEWORK" && -f "$STAMP_FILE" && "$(cat "$STAMP_FILE")" == "$stamp" ]]; then
+    log "XCFramework unchanged"
+  elif [[ -f "$XCFRAMEWORK/Info.plist" && -f "$XCFRAMEWORK/$expected_slice/libmfcore.a" \
+    && -f "$XCFRAMEWORK/$expected_slice/Headers/$FFI_MODULE.h" \
+    && -f "$XCFRAMEWORK/$expected_slice/Headers/module.modulemap" ]] \
+    && grep -q "<string>$expected_slice</string>" "$XCFRAMEWORK/Info.plist" \
+    && cmp -s "$GEN_DIR/headers/$FFI_MODULE.h" "$XCFRAMEWORK/$expected_slice/Headers/$FFI_MODULE.h" \
+    && cmp -s "$modulemap" "$XCFRAMEWORK/$expected_slice/Headers/module.modulemap"; then
+    # Fast path: headers and slice layout are identical; replace only libmfcore.a in place
+    # so Xcode skips recompiling MusicFetchCore.swift and only re-links the app binary.
+    rm -f "$XCFRAMEWORK/$expected_slice/libmfcore.a"
+    fast_cp "$LIB" "$XCFRAMEWORK/$expected_slice/libmfcore.a"
+    printf '%s\n' "$stamp" >"$STAMP_FILE"
+    log "Updated ${XCFRAMEWORK#"$ROOT_DIR"/}/$expected_slice/libmfcore.a in place ($(du -sh "$XCFRAMEWORK" | cut -f 1))"
+  else
+    # Preserve header/modulemap mtimes when content is unchanged so Xcode does not
+    # recompile MusicFetchCore.swift unnecessarily when only libmfcore.a is rebuilt.
+    old_headers=""
+    existing_headers="$(find "$XCFRAMEWORK" -maxdepth 2 -type d -name Headers 2>/dev/null | head -n 1 || true)"
+    if [[ -n "$existing_headers" ]]; then
+      old_headers="$STAGE_DIR/prev-headers"
+      rm -rf "$old_headers"
+      cp -Rp "$existing_headers" "$old_headers"
+    fi
+    staged="$STAGE_DIR/$FFI_MODULE.xcframework"
+    rm -rf "$staged"
+    xcodebuild -create-xcframework -library "$LIB" -headers "$GEN_DIR/headers" -output "$staged" >/dev/null
+    if [[ -n "$old_headers" ]]; then
+      new_headers="$(find "$staged" -maxdepth 2 -type d -name Headers 2>/dev/null | head -n 1 || true)"
+      if [[ -n "$new_headers" ]]; then
+        for f in "$FFI_MODULE.h" module.modulemap; do
+          if [[ -f "$old_headers/$f" && -f "$new_headers/$f" ]] && cmp -s "$old_headers/$f" "$new_headers/$f"; then
+            touch -r "$old_headers/$f" "$new_headers/$f"
+          fi
+        done
+      fi
+      rm -rf "$old_headers"
+    fi
+    rm -rf "$XCFRAMEWORK"
+    mv "$staged" "$XCFRAMEWORK"
+    printf '%s\n' "$stamp" >"$STAMP_FILE"
+    log "Wrote ${XCFRAMEWORK#"$ROOT_DIR"/} ($(du -sh "$XCFRAMEWORK" | cut -f 1))"
+  fi
 fi
 
 # 6. Crate licenses for Settings › About › Licenses (cached alongside the core package).
@@ -325,6 +331,10 @@ if ((${#TARGETS[@]} == 2)); then
 fi
 
 # 7. Precompile MusicFetchCore.swift into apple/MusicFetchCore/Prebuilt/ for fast Xcode builds.
-"$ROOT_DIR/scripts/build-swift-core.sh" --archs "$ARCHS_ARG"
+if ((SKIP_XCFRAMEWORK)); then
+  "$ROOT_DIR/scripts/build-swift-core.sh" --archs "$ARCHS_ARG" --lib "$LIB" --headers "$GEN_DIR/headers"
+else
+  "$ROOT_DIR/scripts/build-swift-core.sh" --archs "$ARCHS_ARG"
+fi
 
 log "Core $PROFILE build ready"

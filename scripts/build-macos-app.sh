@@ -24,7 +24,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APPLE_DIR="$ROOT_DIR/apple"
 BUILD_DIR="$APPLE_DIR/build"
-DERIVED_DATA="$BUILD_DIR/DerivedData"
+DERIVED_DATA="${MF_DERIVED_DATA:-$BUILD_DIR/DerivedData}"
 DIST_DIR="$ROOT_DIR/dist"
 APP_NAME="Music Fetch"
 BUNDLE_ID="local.musicfetch.app"
@@ -99,6 +99,7 @@ if [[ "${MF_ENABLE_XCODE_CACHE:-0}" == "1" ]]; then
     CLANG_ENABLE_PREFIX_MAPPING=YES
     DEBUG_INFORMATION_FORMAT=dwarf
     GCC_GENERATE_DEBUGGING_SYMBOLS=NO
+    SWIFT_EMIT_LOC_STRINGS=NO
   )
 fi
 if ! xcodebuild build \

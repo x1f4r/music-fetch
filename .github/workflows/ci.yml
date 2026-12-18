@@ -363,9 +363,9 @@ jobs:
 
   macos:
     name: macOS app
-    runs-on: macos-15
+    runs-on: macos-26
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
       - uses: actions/checkout@v7
@@ -462,8 +462,8 @@ jobs:
             apple/MusicFetchCore/Prebuilt/Modules
             apple/MusicFetchCore/Prebuilt/libMusicFetchCore.a
             apple/MusicFetchCore/Prebuilt/stamp
-          key: musicfetchcore-swift-v1-xcode26.3-universal-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/crates/mfcore/**', 'scripts/build-swift-core.sh') }}
-          restore-keys: musicfetchcore-swift-v1-xcode26.3-universal-
+          key: musicfetchcore-swift-v1-xcode26.6-universal-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/crates/mfcore/**', 'scripts/build-swift-core.sh') }}
+          restore-keys: musicfetchcore-swift-v1-xcode26.6-universal-
       - uses: actions/cache@v6
         with:
           path: |
@@ -475,9 +475,12 @@ jobs:
         id: macos-swift-cache
         uses: actions/cache/restore@v6
         with:
-          path: apple/build/DerivedData/CompilationCache.noindex
-          key: macos-swift-cas-v3-${{ runner.os }}-xcode26.3-${{ hashFiles('apple/**/*.swift', 'apple/project.yml') }}
-          restore-keys: macos-swift-cas-v3-${{ runner.os }}-xcode26.3-
+          path: |
+            apple/build/DerivedData/CompilationCache.noindex
+            apple/build/DerivedData/Build/Intermediates.noindex/MusicFetch.build
+            apple/build/DerivedData/Build/Intermediates.noindex/XCBuildData
+          key: macos-swift-cas-v4-${{ runner.os }}-xcode26.6-${{ hashFiles('apple/**/*.swift', 'apple/project.yml') }}
+          restore-keys: macos-swift-cas-v4-${{ runner.os }}-xcode26.6-
       - name: XcodeGen
         run: |
           xcodebuild -version
@@ -517,6 +520,7 @@ jobs:
           CARGO_INCREMENTAL: ${{ github.event_name == 'pull_request' && '1' || '0' }}
           MF_SWIFT_COMPILATION_MODE: ${{ github.event_name == 'pull_request' && 'incremental' || 'wholemodule' }}
           MF_ENABLE_XCODE_CACHE: ${{ github.event_name == 'pull_request' && '1' || '0' }}
+          MF_DERIVED_DATA: ${{ github.event_name == 'push' && format('{0}/apple/build/DerivedData-wmo', github.workspace) || '' }}
         run: scripts/build-macos-app.sh
       - name: Save compiled Apple core
         if: steps.apple-core-cache.outputs.cache-hit != 'true'
@@ -536,7 +540,7 @@ jobs:
             apple/MusicFetchCore/Prebuilt/Modules
             apple/MusicFetchCore/Prebuilt/libMusicFetchCore.a
             apple/MusicFetchCore/Prebuilt/stamp
-          key: musicfetchcore-swift-v1-xcode26.3-universal-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/crates/mfcore/**', 'scripts/build-swift-core.sh') }}
+          key: musicfetchcore-swift-v1-xcode26.6-universal-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/crates/mfcore/**', 'scripts/build-swift-core.sh') }}
       - name: Prune incremental mfcore sessions
         if: steps.apple-core-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || steps.apple-core-inc-arm64.outputs.cache-matched-key == '' || steps.apple-core-inc-x86_64.outputs.cache-matched-key == '')
         run: |
@@ -577,8 +581,11 @@ jobs:
         if: steps.macos-swift-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || steps.macos-swift-cache.outputs.cache-matched-key == '')
         uses: actions/cache/save@v6
         with:
-          path: apple/build/DerivedData/CompilationCache.noindex
-          key: macos-swift-cas-v3-${{ runner.os }}-xcode26.3-${{ hashFiles('apple/**/*.swift', 'apple/project.yml') }}
+          path: |
+            apple/build/DerivedData/CompilationCache.noindex
+            apple/build/DerivedData/Build/Intermediates.noindex/MusicFetch.build
+            apple/build/DerivedData/Build/Intermediates.noindex/XCBuildData
+          key: macos-swift-cas-v4-${{ runner.os }}-xcode26.6-${{ hashFiles('apple/**/*.swift', 'apple/project.yml') }}
       - name: Verify signature and Release binary isolation
         run: |
           codesign --verify --deep --strict "dist/Music Fetch.app"
