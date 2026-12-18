@@ -191,7 +191,7 @@ jobs:
           xcodebuild test -project apple/MusicFetch.xcodeproj -scheme "$scheme" -configuration Debug \
             -destination 'platform=macOS,arch=arm64' -derivedDataPath build/DerivedData \
             CODE_SIGN_IDENTITY=- \
-            COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf SWIFT_EMIT_LOC_STRINGS=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf GCC_GENERATE_DEBUGGING_SYMBOLS=NO SWIFT_EMIT_LOC_STRINGS=NO \
             COMPILATION_CACHE_ENABLE_CACHING=YES \
             | grep --line-buffered -E 'error:|failed|passed|Executed|Testing started|timing:|\*\*'
           test "${PIPESTATUS[0]}" -eq 0
