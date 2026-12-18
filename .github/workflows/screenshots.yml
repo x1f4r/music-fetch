@@ -52,7 +52,7 @@ jobs:
             swift_core_key: xcode26.6-universal
             shard: "2"
             artifact: screenshots-macos-26-2
-            scheme: MusicFetchUITests
+            scheme: MusicFetchAllTests
             expected_pngs: 24
             expected_jsons: 0
             save_cas: true
@@ -62,7 +62,7 @@ jobs:
             swift_core_key: xcode26.3-arm64
             shard: all
             artifact: screenshots-macos-15
-            scheme: MusicFetchAllTests
+            scheme: MusicFetchUITests
             expected_pngs: 86
             expected_jsons: 62
             save_cas: true
