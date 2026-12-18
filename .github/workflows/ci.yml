@@ -453,6 +453,17 @@ jobs:
             core/target/x86_64-apple-darwin/release-fast/deps/libmfcore*
           key: apple-core-inc-x86_64-v1-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**') }}
           restore-keys: apple-core-inc-x86_64-v1-
+      - name: Restore precompiled MusicFetchCore Swift module
+        id: swift-core-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            apple/MusicFetchCore/Prebuilt/Headers
+            apple/MusicFetchCore/Prebuilt/Modules
+            apple/MusicFetchCore/Prebuilt/libMusicFetchCore.a
+            apple/MusicFetchCore/Prebuilt/stamp
+          key: musicfetchcore-swift-v1-xcode26.3-universal-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/crates/mfcore/**', 'scripts/build-swift-core.sh') }}
+          restore-keys: musicfetchcore-swift-v1-xcode26.3-universal-
       - uses: actions/cache@v6
         with:
           path: |
@@ -464,14 +475,9 @@ jobs:
         id: macos-swift-cache
         uses: actions/cache/restore@v6
         with:
-          path: |
-            apple/build/DerivedData/CompilationCache.noindex
-            apple/build/DerivedData/Build/Intermediates.noindex
-            apple/build/DerivedData/Build/Products/Release
-            apple/build/SourcePackages
-            apple/MusicFetch.xcodeproj
-          key: macos-swift-cas-v2-${{ runner.os }}-xcode26.3-${{ hashFiles('apple/**/*.swift', 'apple/project.yml', 'apple/MusicFetchCore/Package.swift') }}
-          restore-keys: macos-swift-cas-v2-${{ runner.os }}-xcode26.3-
+          path: apple/build/DerivedData/CompilationCache.noindex
+          key: macos-swift-cas-v3-${{ runner.os }}-xcode26.3-${{ hashFiles('apple/**/*.swift', 'apple/project.yml') }}
+          restore-keys: macos-swift-cas-v3-${{ runner.os }}-xcode26.3-
       - name: XcodeGen
         run: |
           xcodebuild -version
@@ -499,8 +505,6 @@ jobs:
           # Only warm if MfCoreFFI is already on disk (from cache or the warm step above).
           if [[ -d apple/MusicFetchCore/MfCoreFFI.xcframework ]]; then
             scripts/build-macos-app.sh
-            rm -rf "apple/build/DerivedData/Build/Products/Release/Music Fetch.app" \
-              apple/build/DerivedData/Build/Products/Release/*.dSYM
           fi
       - name: Build
         env:
@@ -513,11 +517,7 @@ jobs:
           CARGO_INCREMENTAL: ${{ github.event_name == 'pull_request' && '1' || '0' }}
           MF_SWIFT_COMPILATION_MODE: ${{ github.event_name == 'pull_request' && 'incremental' || 'wholemodule' }}
           MF_ENABLE_XCODE_CACHE: ${{ github.event_name == 'pull_request' && '1' || '0' }}
-        run: |
-          scripts/build-macos-app.sh
-          # Keep the Swift cache lean (dist/Music Fetch.app holds the packaged bundle).
-          rm -rf "apple/build/DerivedData/Build/Products/Release/Music Fetch.app" \
-            apple/build/DerivedData/Build/Products/Release/*.dSYM
+        run: scripts/build-macos-app.sh
       - name: Save compiled Apple core
         if: steps.apple-core-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
@@ -527,6 +527,16 @@ jobs:
             apple/MusicFetchCore/Sources/MusicFetchCore/MusicFetchCore.swift
             apple/MusicFetchCore/rust-crates.json
           key: apple-core-universal-v1-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**', 'core/vendor/**', 'scripts/build-core-apple.sh', 'scripts/lib/rust-env.sh') }}
+      - name: Save precompiled MusicFetchCore Swift module
+        if: steps.swift-core-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || steps.swift-core-cache.outputs.cache-matched-key == '')
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            apple/MusicFetchCore/Prebuilt/Headers
+            apple/MusicFetchCore/Prebuilt/Modules
+            apple/MusicFetchCore/Prebuilt/libMusicFetchCore.a
+            apple/MusicFetchCore/Prebuilt/stamp
+          key: musicfetchcore-swift-v1-xcode26.3-universal-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/crates/mfcore/**', 'scripts/build-swift-core.sh') }}
       - name: Prune incremental mfcore sessions
         if: steps.apple-core-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || steps.apple-core-inc-arm64.outputs.cache-matched-key == '' || steps.apple-core-inc-x86_64.outputs.cache-matched-key == '')
         run: |
@@ -567,13 +577,8 @@ jobs:
         if: steps.macos-swift-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || steps.macos-swift-cache.outputs.cache-matched-key == '')
         uses: actions/cache/save@v6
         with:
-          path: |
-            apple/build/DerivedData/CompilationCache.noindex
-            apple/build/DerivedData/Build/Intermediates.noindex
-            apple/build/DerivedData/Build/Products/Release
-            apple/build/SourcePackages
-            apple/MusicFetch.xcodeproj
-          key: macos-swift-cas-v2-${{ runner.os }}-xcode26.3-${{ hashFiles('apple/**/*.swift', 'apple/project.yml', 'apple/MusicFetchCore/Package.swift') }}
+          path: apple/build/DerivedData/CompilationCache.noindex
+          key: macos-swift-cas-v3-${{ runner.os }}-xcode26.3-${{ hashFiles('apple/**/*.swift', 'apple/project.yml') }}
       - name: Verify signature and Release binary isolation
         run: |
           codesign --verify --deep --strict "dist/Music Fetch.app"

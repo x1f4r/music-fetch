@@ -11,11 +11,13 @@ on:
       - "apple/**"
       - "core/**"
       - "scripts/build-core-apple.sh"
+      - "scripts/build-swift-core.sh"
       - "scripts/screenshot-sheet.py"
       - ".github/workflows/screenshots.yml"
   pull_request:
     paths:
       - "apple/**"
+      - "scripts/build-swift-core.sh"
       - "scripts/screenshot-sheet.py"
       - ".github/workflows/screenshots.yml"
   workflow_dispatch:
@@ -36,8 +38,10 @@ jobs:
         include:
           - os: macos-26
             xcode: /Applications/Xcode_26.6.app
+            swift_core_key: xcode26.6-arm64
           - os: macos-15
             xcode: /Applications/Xcode_26.3.app
+            swift_core_key: xcode26.3-universal
     runs-on: ${{ matrix.os }}
     env:
       DEVELOPER_DIR: ${{ matrix.xcode }}/Contents/Developer
@@ -119,24 +123,44 @@ jobs:
             core/target/debug/.fingerprint/uniffi-bindgen-*
           key: apple-core-inc-arm64-v1-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**') }}
           restore-keys: apple-core-inc-arm64-v1-
+      - name: Restore precompiled MusicFetchCore Swift module
+        id: swift-core-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            apple/MusicFetchCore/Prebuilt/Headers
+            apple/MusicFetchCore/Prebuilt/Modules
+            apple/MusicFetchCore/Prebuilt/libMusicFetchCore.a
+            apple/MusicFetchCore/Prebuilt/stamp
+          key: musicfetchcore-swift-v1-${{ matrix.swift_core_key }}-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/crates/mfcore/**', 'scripts/build-swift-core.sh') }}
+          restore-keys: musicfetchcore-swift-v1-${{ matrix.swift_core_key }}-
       - name: Build Apple core (arm64 fallback on core/ changes)
         if: steps.apple-core-cache.outputs.cache-hit != 'true'
         env:
           MF_CORE_PROFILE: release-fast
           CARGO_INCREMENTAL: "1"
         run: scripts/build-core-apple.sh --profile release-fast --archs arm64
+      - name: Prepare precompiled MusicFetchCore Swift module
+        if: steps.apple-core-cache.outputs.cache-hit == 'true'
+        run: scripts/build-swift-core.sh --archs arm64
+      - name: Save precompiled MusicFetchCore Swift module
+        if: matrix.os == 'macos-26' && steps.swift-core-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || steps.swift-core-cache.outputs.cache-matched-key == '')
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            apple/MusicFetchCore/Prebuilt/Headers
+            apple/MusicFetchCore/Prebuilt/Modules
+            apple/MusicFetchCore/Prebuilt/libMusicFetchCore.a
+            apple/MusicFetchCore/Prebuilt/stamp
+          key: musicfetchcore-swift-v1-${{ matrix.swift_core_key }}-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/crates/mfcore/**', 'scripts/build-swift-core.sh') }}
       - name: Restore Swift CompilationCache
         id: cas-cache
         uses: actions/cache/restore@v6
         with:
-          path: |
-            build/DerivedData/CompilationCache.noindex
-            build/DerivedData/Build/Intermediates.noindex
-            build/DerivedData/Build/Products/Debug
-            apple/MusicFetch.xcodeproj
-          key: screenshots-cas-v4-${{ matrix.os }}-${{ hashFiles('apple/project.yml', 'apple/MusicFetch/**', 'apple/MusicFetchTests/**', 'apple/MusicFetchUITests/**', 'core/Cargo.lock', 'core/crates/mfcore/**') }}
+          path: build/DerivedData/CompilationCache.noindex
+          key: screenshots-cas-v5-${{ matrix.os }}-${{ hashFiles('apple/project.yml', 'apple/MusicFetch/**', 'apple/MusicFetchTests/**', 'apple/MusicFetchUITests/**', 'core/Cargo.lock', 'core/crates/mfcore/**') }}
           restore-keys: |
-            screenshots-cas-v4-${{ matrix.os }}-
+            screenshots-cas-v5-${{ matrix.os }}-
       - name: Environment
         run: |
           xcodebuild -version
@@ -213,23 +237,12 @@ jobs:
           jsons="$(find build/shots -maxdepth 1 -name '*.json' | wc -l | tr -d ' ')"
           echo "Collected $pngs PNGs and $jsons geometry JSONs"
           test "$pngs" -ge 86 && test "$jsons" -ge 62
-      - name: Prune DerivedData for cache
-        if: steps.cas-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || !startsWith(steps.cas-cache.outputs.cache-matched-key, format('screenshots-cas-v4-{0}-', matrix.os)))
-        run: |
-          rm -rf "build/DerivedData/Build/Products/Debug/Music Fetch.app" \
-            "build/DerivedData/Build/Products/Debug/MusicFetchUITests-Runner.app" \
-            build/DerivedData/Build/Products/Debug/libmfcore.a \
-            build/DerivedData/Build/Products/Debug/*.dSYM
       - name: Save Swift CompilationCache
-        if: steps.cas-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || !startsWith(steps.cas-cache.outputs.cache-matched-key, format('screenshots-cas-v4-{0}-', matrix.os)))
+        if: steps.cas-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || !startsWith(steps.cas-cache.outputs.cache-matched-key, format('screenshots-cas-v5-{0}-', matrix.os)))
         uses: actions/cache/save@v6
         with:
-          path: |
-            build/DerivedData/CompilationCache.noindex
-            build/DerivedData/Build/Intermediates.noindex
-            build/DerivedData/Build/Products/Debug
-            apple/MusicFetch.xcodeproj
-          key: screenshots-cas-v4-${{ matrix.os }}-${{ hashFiles('apple/project.yml', 'apple/MusicFetch/**', 'apple/MusicFetchTests/**', 'apple/MusicFetchUITests/**', 'core/Cargo.lock', 'core/crates/mfcore/**') }}
+          path: build/DerivedData/CompilationCache.noindex
+          key: screenshots-cas-v5-${{ matrix.os }}-${{ hashFiles('apple/project.yml', 'apple/MusicFetch/**', 'apple/MusicFetchTests/**', 'apple/MusicFetchUITests/**', 'core/Cargo.lock', 'core/crates/mfcore/**') }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:

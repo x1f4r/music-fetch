@@ -324,4 +324,7 @@ if ((${#TARGETS[@]} == 2)); then
   fi
 fi
 
+# 7. Precompile MusicFetchCore.swift into apple/MusicFetchCore/Prebuilt/ for fast Xcode builds.
+"$ROOT_DIR/scripts/build-swift-core.sh" --archs "$ARCHS_ARG"
+
 log "Core $PROFILE build ready"

@@ -76,6 +76,7 @@ if [[ "${MF_SKIP_CORE_BUILD:-0}" == "1" ]]; then
   [[ -d "$APPLE_DIR/MusicFetchCore/MfCoreFFI.xcframework" && -f "$APPLE_DIR/MusicFetchCore/Sources/MusicFetchCore/MusicFetchCore.swift" ]] ||
     die "MF_SKIP_CORE_BUILD=1 but apple/MusicFetchCore artifacts are missing"
   log "Using prebuilt MusicFetchCore"
+  "$ROOT_DIR/scripts/build-swift-core.sh" --archs "arm64,x86_64"
 else
   "$ROOT_DIR/scripts/build-core-apple.sh"
 fi
