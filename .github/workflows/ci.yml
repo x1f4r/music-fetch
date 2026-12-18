@@ -62,7 +62,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: core
-          shared-key: core-linux-v2
+          shared-key: cold-core-linux-v2
           cache-workspace-crates: true
       - name: Cache compiled workspace test binaries
         uses: actions/cache@v6
@@ -90,7 +90,7 @@ jobs:
             core/target/debug/.fingerprint/mfcore-wasm-*
             core/target/debug/.fingerprint/uniffi-bindgen-*
             core/target/debug/.fingerprint/opus-decoder-*
-          key: core-linux-tests-v1-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/**', 'core/vendor/**') }}
+          key: cold-core-linux-tests-v1-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/**', 'core/vendor/**') }}
       - name: Configure fast linker
         run: |
           if [[ -x /usr/lib/llvm-18/bin/ld.lld ]]; then
@@ -145,7 +145,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: core
-          shared-key: core-subsets-linux-v2
+          shared-key: cold-core-subsets-linux-v2
           cache-workspace-crates: true
       - name: Configure fast linker
         run: |
@@ -206,7 +206,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: core
-          shared-key: wasm-v5
+          shared-key: cold-wasm-v5
           cache-workspace-crates: true
       - name: LLVM, wasm-bindgen-cli and RUSTFLAGS
         run: |
@@ -323,7 +323,7 @@ jobs:
           path: |
             android/core/src/main/jniLibs
             android/core/src/main/kotlin/app/musicfetch/core/mfcore.kt
-          key: android-core-v1-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**', 'core/vendor/**', 'scripts/build-core-android.sh', 'scripts/lib/rust-env.sh') }}
+          key: cold-android-core-v1-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**', 'core/vendor/**', 'scripts/build-core-android.sh', 'scripts/lib/rust-env.sh') }}
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -340,10 +340,11 @@ jobs:
         if: steps.android-core-cache.outputs.cache-hit != 'true'
         with:
           workspaces: core
-          shared-key: android-v2
+          shared-key: cold-android-v2
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic
+          cache-disabled: true
       - name: Warm PR release-fast Rust cache (main only)
         if: github.event_name == 'push' && steps.android-core-cache.outputs.cache-hit != 'true'
         run: scripts/build-core-android.sh --profile release-fast
@@ -381,7 +382,7 @@ jobs:
           path: |
             android/core/src/main/jniLibs
             android/core/src/main/kotlin/app/musicfetch/core/mfcore.kt
-          key: android-core-v1-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**', 'core/vendor/**', 'scripts/build-core-android.sh', 'scripts/lib/rust-env.sh') }}
+          key: cold-android-core-v1-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**', 'core/vendor/**', 'scripts/build-core-android.sh', 'scripts/lib/rust-env.sh') }}
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -398,12 +399,12 @@ jobs:
         if: steps.android-core-cache.outputs.cache-hit != 'true'
         with:
           workspaces: core
-          shared-key: android-v2
+          shared-key: cold-android-v2
           save-if: "false"
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic
-          cache-read-only: true
+          cache-disabled: true
       - name: Build Android core (fallback on core/ changes)
         if: steps.android-core-cache.outputs.cache-hit != 'true'
         env:
@@ -459,8 +460,7 @@ jobs:
             apple/MusicFetchCore/MfCoreFFI.xcframework
             apple/MusicFetchCore/Sources/MusicFetchCore/MusicFetchCore.swift
             apple/MusicFetchCore/rust-crates.json
-          key: apple-core-universal-v1-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**', 'core/vendor/**', 'scripts/build-core-apple.sh', 'scripts/lib/rust-env.sh') }}
-          restore-keys: apple-core-universal-v1-
+          key: cold-apple-core-universal-v1-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**', 'core/vendor/**', 'scripts/build-core-apple.sh', 'scripts/lib/rust-env.sh') }}
       - name: Restore Apple core cache timestamps
         if: steps.apple-core-cache.outputs.cache-matched-key != ''
         run: |
@@ -485,7 +485,7 @@ jobs:
         if: steps.apple-core-cache.outputs.cache-hit != 'true'
         with:
           workspaces: core
-          shared-key: apple-macos-v2
+          shared-key: cold-apple-macos-v2
       - name: Restore incremental mfcore cache (arm64)
         id: apple-core-inc-arm64
         if: steps.apple-core-cache.outputs.cache-hit != 'true'
@@ -497,8 +497,7 @@ jobs:
             core/target/aarch64-apple-darwin/release-fast/deps/libmfcore*
             core/target/debug/uniffi-bindgen-swift
             core/target/debug/.fingerprint/uniffi-bindgen-*
-          key: apple-core-inc-arm64-v2-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**') }}
-          restore-keys: apple-core-inc-arm64-v2-
+          key: cold-apple-core-inc-arm64-v2-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**') }}
       - name: Restore incremental mfcore cache (x86_64)
         id: apple-core-inc-x86_64
         if: steps.apple-core-cache.outputs.cache-hit != 'true'
@@ -508,8 +507,7 @@ jobs:
             core/target/x86_64-apple-darwin/release-fast/incremental
             core/target/x86_64-apple-darwin/release-fast/.fingerprint/mfcore-*
             core/target/x86_64-apple-darwin/release-fast/deps/libmfcore*
-          key: apple-core-inc-x86_64-v2-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**') }}
-          restore-keys: apple-core-inc-x86_64-v2-
+          key: cold-apple-core-inc-x86_64-v2-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**') }}
       - name: Restore precompiled MusicFetchCore Swift module
         id: swift-core-cache
         uses: actions/cache/restore@v6
@@ -519,8 +517,7 @@ jobs:
             apple/MusicFetchCore/Prebuilt/Modules
             apple/MusicFetchCore/Prebuilt/libMusicFetchCore.a
             apple/MusicFetchCore/Prebuilt/stamp
-          key: musicfetchcore-swift-v1-xcode26.6-universal-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/crates/mfcore/**', 'scripts/build-swift-core.sh') }}
-          restore-keys: musicfetchcore-swift-v1-xcode26.6-universal-
+          key: cold-musicfetchcore-swift-v1-xcode26.6-universal-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/crates/mfcore/**', 'scripts/build-swift-core.sh') }}
       - name: Cache macOS runtime
         id: macos-runtime-cache
         uses: actions/cache@v6
@@ -528,15 +525,13 @@ jobs:
           path: |
             apple/build/runtime
             apple/build/downloads
-          key: macos-runtime-${{ runner.os }}-${{ hashFiles('scripts/fetch-macos-runtime.sh') }}
-          restore-keys: macos-runtime-${{ runner.os }}-
+          key: cold-macos-runtime-${{ runner.os }}-${{ hashFiles('scripts/fetch-macos-runtime.sh') }}
       - name: Restore Swift Release CAS cache
         id: macos-swift-cache
         uses: actions/cache/restore@v6
         with:
           path: apple/build/DerivedData/CompilationCache.noindex
-          key: macos-swift-cas-v6-${{ runner.os }}-xcode26.6-${{ hashFiles('apple/**/*.swift', 'apple/project.yml') }}
-          restore-keys: macos-swift-cas-v6-${{ runner.os }}-xcode26.6-
+          key: cold-macos-swift-cas-v6-${{ runner.os }}-xcode26.6-${{ hashFiles('apple/**/*.swift', 'apple/project.yml') }}
       - name: XcodeGen
         run: |
           xcodebuild -version
@@ -587,7 +582,7 @@ jobs:
             apple/MusicFetchCore/MfCoreFFI.xcframework
             apple/MusicFetchCore/Sources/MusicFetchCore/MusicFetchCore.swift
             apple/MusicFetchCore/rust-crates.json
-          key: apple-core-universal-v1-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**', 'core/vendor/**', 'scripts/build-core-apple.sh', 'scripts/lib/rust-env.sh') }}
+          key: cold-apple-core-universal-v1-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**', 'core/vendor/**', 'scripts/build-core-apple.sh', 'scripts/lib/rust-env.sh') }}
       - name: Save precompiled MusicFetchCore Swift module
         if: steps.swift-core-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || steps.swift-core-cache.outputs.cache-matched-key == '')
         uses: actions/cache/save@v6
@@ -597,7 +592,7 @@ jobs:
             apple/MusicFetchCore/Prebuilt/Modules
             apple/MusicFetchCore/Prebuilt/libMusicFetchCore.a
             apple/MusicFetchCore/Prebuilt/stamp
-          key: musicfetchcore-swift-v1-xcode26.6-universal-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/crates/mfcore/**', 'scripts/build-swift-core.sh') }}
+          key: cold-musicfetchcore-swift-v1-xcode26.6-universal-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/crates/mfcore/**', 'scripts/build-swift-core.sh') }}
       - name: Prune incremental mfcore sessions
         if: steps.apple-core-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || steps.apple-core-inc-arm64.outputs.cache-matched-key == '' || steps.apple-core-inc-x86_64.outputs.cache-matched-key == '')
         run: |
@@ -624,7 +619,7 @@ jobs:
             core/target/aarch64-apple-darwin/release-fast/deps/libmfcore*
             core/target/debug/uniffi-bindgen-swift
             core/target/debug/.fingerprint/uniffi-bindgen-*
-          key: apple-core-inc-arm64-v2-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**') }}
+          key: cold-apple-core-inc-arm64-v2-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**') }}
       - name: Save incremental mfcore cache (x86_64)
         if: steps.apple-core-cache.outputs.cache-hit != 'true' && steps.apple-core-inc-x86_64.outputs.cache-hit != 'true' && (github.event_name == 'push' || steps.apple-core-inc-x86_64.outputs.cache-matched-key == '')
         uses: actions/cache/save@v6
@@ -633,13 +628,13 @@ jobs:
             core/target/x86_64-apple-darwin/release-fast/incremental
             core/target/x86_64-apple-darwin/release-fast/.fingerprint/mfcore-*
             core/target/x86_64-apple-darwin/release-fast/deps/libmfcore*
-          key: apple-core-inc-x86_64-v2-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**') }}
+          key: cold-apple-core-inc-x86_64-v2-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**') }}
       - name: Save Swift Release CAS cache
         if: steps.macos-swift-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || steps.macos-swift-cache.outputs.cache-matched-key == '')
         uses: actions/cache/save@v6
         with:
           path: apple/build/DerivedData/CompilationCache.noindex
-          key: macos-swift-cas-v6-${{ runner.os }}-xcode26.6-${{ hashFiles('apple/**/*.swift', 'apple/project.yml') }}
+          key: cold-macos-swift-cas-v6-${{ runner.os }}-xcode26.6-${{ hashFiles('apple/**/*.swift', 'apple/project.yml') }}
       - name: Verify signature and Release binary isolation
         run: |
           codesign --verify --deep --strict "dist/Music Fetch.app"

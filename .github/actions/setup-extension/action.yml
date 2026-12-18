@@ -13,8 +13,6 @@ runs:
     - uses: actions/setup-node@v7
       with:
         node-version: "24.22.0"
-        cache: npm
-        cache-dependency-path: extension/package-lock.json
     - name: Dependencies
       shell: bash
       working-directory: extension
@@ -24,7 +22,7 @@ runs:
       uses: actions/cache@v6
       with:
         path: .browsers
-        key: browsers-chrome-${{ env.CHROME_VERSION }}-firefox-${{ env.FIREFOX_VERSION }}
+        key: cold-browsers-chrome-${{ env.CHROME_VERSION }}-firefox-${{ env.FIREFOX_VERSION }}
     - name: Browsers
       shell: bash
       working-directory: extension
@@ -49,8 +47,7 @@ runs:
       uses: actions/cache@v6
       with:
         path: ~/.cache/mf-apt-debs
-        key: apt-pulseaudio-v2-${{ runner.os }}-${{ steps.image.outputs.id }}
-        restore-keys: apt-pulseaudio-v2-${{ runner.os }}-
+        key: cold-apt-pulseaudio-v2-${{ runner.os }}-${{ steps.image.outputs.id }}
     - name: Display and audio
       if: inputs.display-audio == 'true'
       shell: bash
