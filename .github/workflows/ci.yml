@@ -521,7 +521,9 @@ jobs:
             apple/MusicFetchCore/Prebuilt/stamp
           key: musicfetchcore-swift-v1-xcode26.6-universal-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/crates/mfcore/**', 'scripts/build-swift-core.sh') }}
           restore-keys: musicfetchcore-swift-v1-xcode26.6-universal-
-      - uses: actions/cache@v6
+      - name: Cache macOS runtime
+        id: macos-runtime-cache
+        uses: actions/cache@v6
         with:
           path: |
             apple/build/runtime
@@ -576,7 +578,7 @@ jobs:
           MF_SWIFT_COMPILATION_MODE: ${{ github.event_name == 'pull_request' && 'incremental' || 'wholemodule' }}
           MF_ENABLE_XCODE_CACHE: ${{ github.event_name == 'pull_request' && '1' || '0' }}
           MF_DERIVED_DATA: ${{ github.event_name == 'push' && format('{0}/apple/build/DerivedData-wmo', github.workspace) || '' }}
-        run: scripts/build-macos-app.sh
+        run: scripts/build-macos-app.sh ${{ github.event_name == 'pull_request' && steps.macos-runtime-cache.outputs.cache-hit == 'true' && '--offline' || '' }}
       - name: Save compiled Apple core
         if: steps.apple-core-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6

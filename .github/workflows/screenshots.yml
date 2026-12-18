@@ -220,9 +220,9 @@ jobs:
       - name: Unit tests and screenshots
         run: |
           scheme="MusicFetchUITests"
-          # Run the 86 Swift unit tests on the faster macos-26 runner so both OS
-          # matrix jobs finish balanced in parallel.
-          if [[ "${{ matrix.os }}" == "macos-26" ]]; then
+          # Run the 86 Swift unit tests on macos-15 (whose non-Liquid-Glass screenshot
+          # capture finishes ~70-90 s ahead of macos-26) so both OS jobs stay balanced.
+          if [[ "${{ matrix.os }}" == "macos-15" ]]; then
             scheme="MusicFetchAllTests"
           fi
           rm -rf build/shots
