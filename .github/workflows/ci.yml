@@ -105,21 +105,7 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Tests (workspace)
         working-directory: core
-        run: |
-          set -euo pipefail
-          cargo test --workspace --no-run
-          cargo test -p mfcore --lib &
-          p_lib=$!
-          cargo test -p mfcore --tests &
-          p_int=$!
-          cargo test --workspace --exclude mfcore &
-          p_rest=$!
-          rc=0
-          wait "$p_lib" || rc=1
-          wait "$p_int" || rc=1
-          wait "$p_rest" || rc=1
-          cargo test --workspace --doc || rc=1
-          exit "$rc"
+        run: cargo test --workspace
 
   core-subsets:
     name: Engine (Rust feature subsets)

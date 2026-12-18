@@ -468,7 +468,6 @@ final class DemoSessionHost {
     static var shared: DemoSessionHost?
 
     var app: AppModel
-    var generation = 0
     var rootID = 0
 
     @ObservationIgnored private let token: String
@@ -789,7 +788,6 @@ final class DemoSessionHost {
             next.libraryPath = []
         }
         app = next
-        generation += 1
         if remountRoot {
             rootID += 1
             if deferredLibrary || state == "melodyPrompt" || state == "providers" || state == "providers-custom" || state == "lyrics" {
