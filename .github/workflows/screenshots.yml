@@ -104,13 +104,13 @@ jobs:
         if: steps.apple-core-cache.outputs.cache-hit != 'true'
         with:
           workspaces: core
-          shared-key: apple-macos
+          shared-key: apple-macos-v2
           save-if: "false"
       - name: Build Apple core (arm64 fallback on core/ changes)
         if: steps.apple-core-cache.outputs.cache-hit != 'true'
         env:
-          MF_CORE_FAST_LINK: "1"
-        run: scripts/build-core-apple.sh --archs arm64
+          MF_CORE_PROFILE: release-fast
+        run: scripts/build-core-apple.sh --profile release-fast --archs arm64
       - name: Restore Swift CompilationCache
         id: cas-cache
         uses: actions/cache/restore@v6

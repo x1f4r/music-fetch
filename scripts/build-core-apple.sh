@@ -2,7 +2,7 @@
 # Build mfcore as a universal (arm64 + x86_64) static library for macOS 15 and later
 # and refresh the local Swift package that wraps it.
 #
-#   scripts/build-core-apple.sh [--debug] [--archs arm64,x86_64]
+#   scripts/build-core-apple.sh [--debug | --profile <name>] [--archs arm64,x86_64]
 #
 # Outputs (gitignored):
 #   apple/MusicFetchCore/MfCoreFFI.xcframework                         libmfcore.a (arm64, x86_64) + MfCoreFFI.h + module.modulemap
@@ -28,10 +28,16 @@ CORE_DIR="$ROOT_DIR/core"
 PACKAGE_DIR="$ROOT_DIR/apple/MusicFetchCore"
 STAGE_DIR="$ROOT_DIR/apple/build/core"
 ARCHS_ARG="arm64,x86_64"
-PROFILE="release"
+PROFILE="${MF_CORE_PROFILE:-release}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --debug) PROFILE="debug" ;;
+    --profile)
+      [[ $# -ge 2 ]] || { echo "error: --profile needs a value" >&2; exit 2; }
+      PROFILE="$2"
+      shift
+      ;;
+    --profile=*) PROFILE="${1#--profile=}" ;;
     --archs)
       [[ $# -ge 2 ]] || { echo "error: --archs needs a value" >&2; exit 2; }
       ARCHS_ARG="$2"
@@ -43,7 +49,7 @@ while [[ $# -gt 0 ]]; do
       exit 0
       ;;
     *)
-      echo "usage: $0 [--debug] [--archs arm64,x86_64]" >&2
+      echo "usage: $0 [--debug | --profile <name>] [--archs arm64,x86_64]" >&2
       exit 2
       ;;
   esac
@@ -82,14 +88,10 @@ mkdir -p "$STAGE_DIR"
 # 1. Static library per architecture, then one universal archive. cargo must run
 # inside core/ so rust-toolchain.toml applies.
 cargo_profile_args=()
-[[ "$PROFILE" == "release" ]] && cargo_profile_args=(--release)
-extra_rustc_args=()
-# PR CI parallelizes mfcore's ThinLTO codegen across 16 units (still opt-level=3 and
-# ThinLTO, reusing all release-compiled dependencies from main's cache and emitting
-# Mach-O objects that xcodebuild -create-xcframework accepts). Release/main builds
-# use codegen-units=1 from Cargo.toml.
-if [[ "$PROFILE" == "release" && "${MF_CORE_FAST_LINK:-0}" == "1" ]]; then
-  extra_rustc_args=(-C lto=thin -C codegen-units=16)
+if [[ "$PROFILE" == "release" ]]; then
+  cargo_profile_args=(--release)
+elif [[ "$PROFILE" != "debug" ]]; then
+  cargo_profile_args=(--profile "$PROFILE")
 fi
 thin_libs=()
 for target in "${TARGETS[@]}"; do
@@ -97,8 +99,7 @@ for target in "${TARGETS[@]}"; do
   (
     cd "$CORE_DIR"
     cargo rustc -p mfcore --lib --target "$target" --crate-type staticlib \
-      ${cargo_profile_args[@]+"${cargo_profile_args[@]}"} -- --print native-static-libs \
-      ${extra_rustc_args[@]+"${extra_rustc_args[@]}"}
+      ${cargo_profile_args[@]+"${cargo_profile_args[@]}"} -- --print native-static-libs
   ) 2>&1 | tee "$STAGE_DIR/cargo-$PROFILE-$target.log"
   thin="$CORE_DIR/target/$target/$PROFILE/libmfcore.a"
   [[ -f "$thin" ]] || die "cargo did not produce $thin"

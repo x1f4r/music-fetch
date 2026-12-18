@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build mfcore for Android and generate its Kotlin bindings.
 #
-#   scripts/build-core-android.sh [--debug] [--abis arm64-v8a,x86_64]
+#   scripts/build-core-android.sh [--debug | --profile <name>] [--abis arm64-v8a,x86_64]
 #
 # Outputs (both gitignored):
 #   android/core/src/main/jniLibs/<abi>/libmfcore.so
@@ -25,7 +25,7 @@ JNI_LIBS="$ROOT/android/core/src/main/jniLibs"
 KOTLIN_OUT="$ROOT/android/core/src/main/kotlin"
 UNIFFI_CONFIG="$CORE/crates/mfcore/uniffi.toml"
 
-profile=release
+profile="${MF_CORE_PROFILE:-release}"
 abis="arm64-v8a,x86_64"
 
 usage() {
@@ -35,6 +35,12 @@ usage() {
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --debug) profile=debug ;;
+    --profile)
+      [[ $# -ge 2 ]] || { echo "error: --profile needs a value" >&2; exit 2; }
+      profile="$2"
+      shift
+      ;;
+    --profile=*) profile="${1#--profile=}" ;;
     --abis)
       [[ $# -ge 2 ]] || { echo "error: --abis needs a value" >&2; exit 2; }
       abis="$2"
@@ -89,7 +95,11 @@ for abi in "${abi_list[@]}"; do
 done
 
 cargo_profile_args=()
-[[ "$profile" == release ]] && cargo_profile_args=(--release)
+if [[ "$profile" == release ]]; then
+  cargo_profile_args=(--release)
+elif [[ "$profile" != debug ]]; then
+  cargo_profile_args=(--profile "$profile")
+fi
 
 echo "==> Building mfcore ($profile) for ${abi_list[*]} (API $MIN_SDK, NDK $(basename "$ANDROID_NDK_HOME"))"
 # Stale ABIs would ship libraries whose checksums no longer match the bindings.

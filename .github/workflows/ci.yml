@@ -340,14 +340,20 @@ jobs:
         if: steps.android-core-cache.outputs.cache-hit != 'true'
         with:
           workspaces: core
-          key: android
+          shared-key: android-v2
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic
+      - name: Warm PR release-fast Rust cache (main only)
+        if: github.event_name == 'push' && steps.android-core-cache.outputs.cache-hit != 'true'
+        run: scripts/build-core-android.sh --profile release-fast
       - name: Build (unsigned release)
         env:
           MF_BUILD_PYTHON: ${{ steps.python.outputs.python-path }}
           MF_SKIP_CORE_BUILD: ${{ steps.android-core-cache.outputs.cache-hit == 'true' && '1' || '0' }}
+          # PR builds use Cargo.toml's release-fast profile (opt-level=3, cgu=16, no LTO)
+          # because 2-ABI ThinLTO took >11 min on core/ changes; main keeps full release LTO.
+          MF_CORE_PROFILE: ${{ github.event_name == 'pull_request' && 'release-fast' || 'release' }}
         run: scripts/build-android-app.sh --unsigned
       - uses: actions/upload-artifact@v7
         with:
@@ -421,7 +427,7 @@ jobs:
         if: steps.apple-core-cache.outputs.cache-hit != 'true'
         with:
           workspaces: core
-          shared-key: apple-macos
+          shared-key: apple-macos-v2
       - uses: actions/cache@v6
         with:
           path: |
@@ -451,11 +457,16 @@ jobs:
             rm -f /tmp/xcodegen.zip
             echo "/tmp/xcodegen-pkg/xcodegen/bin" >> "$GITHUB_PATH"
           fi
+      - name: Warm PR release-fast Rust cache (main only)
+        if: github.event_name == 'push' && steps.apple-core-cache.outputs.cache-hit != 'true'
+        run: scripts/build-core-apple.sh --profile release-fast
       - name: Build
         env:
           GITHUB_TOKEN: ${{ github.token }}
           MF_SKIP_CORE_BUILD: ${{ steps.apple-core-cache.outputs.cache-hit == 'true' && '1' || '0' }}
-          MF_CORE_FAST_LINK: ${{ github.event_name == 'pull_request' && '1' || '0' }}
+          # PR builds use Cargo.toml's release-fast profile (opt-level=3, cgu=16, no LTO)
+          # because universal ThinLTO took 8:57 on core/ changes; main keeps full release LTO.
+          MF_CORE_PROFILE: ${{ github.event_name == 'pull_request' && 'release-fast' || 'release' }}
         run: |
           scripts/build-macos-app.sh
           # Keep the Swift intermediates cache lean (dist/Music Fetch.app holds the packaged bundle).
