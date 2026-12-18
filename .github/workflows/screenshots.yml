@@ -180,7 +180,7 @@ jobs:
         env:
           MF_CORE_PROFILE: release-fast
           CARGO_INCREMENTAL: "1"
-          CARGO_NET_OFFLINE: ${{ startsWith(steps.apple-core-arm64-fast.outputs.cache-matched-key, format('apple-core-arm64-fast-v1-{0}-', hashFiles('core/Cargo.lock', 'core/rust-toolchain.toml'))) && 'true' || '' }}
+          CARGO_NET_OFFLINE: ${{ startsWith(steps.apple-core-arm64-fast.outputs.cache-matched-key, format('apple-core-arm64-fast-v1-{0}-', hashFiles('core/Cargo.lock', 'core/rust-toolchain.toml'))) && 'true' || 'false' }}
         run: |
           set -euo pipefail
           xcodebuild -version
