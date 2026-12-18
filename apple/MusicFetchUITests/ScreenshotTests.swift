@@ -47,7 +47,7 @@ final class ScreenshotTests: XCTestCase {
 
     private static var sharedSession: DemoSessionClient?
 
-    /// Optional CI shard ("1" = main window states, "2" = interactions + settings, "all" = everything).
+    /// Optional CI shard ("1" = 1180/1000 main states, "2" = interactions + 1440 wide + settings, "all" = everything).
     private static let shotShard: String = {
         if let env = ProcessInfo.processInfo.environment["MF_SHOT_SHARD"]?.trimmingCharacters(in: .whitespacesAndNewlines),
             !env.isEmpty
@@ -107,8 +107,8 @@ final class ScreenshotTests: XCTestCase {
             .filter { only?.contains($0) ?? true }
             .flatMap { state in Variant.pair.map { (state, $0) } }
         let orderedPairs: [(String, Variant)] = switch Self.shotShard {
-        case "1": mainPairs
-        case "2": settingsPairs
+        case "1": mainPairs.filter { $0.1.name != Variant.wide.name }
+        case "2": mainPairs.filter { $0.1.name == Variant.wide.name } + settingsPairs
         default: mainPairs + settingsPairs
         }
         let session = Self.session()

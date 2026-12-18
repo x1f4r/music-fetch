@@ -43,8 +43,8 @@ jobs:
             shard: "1"
             artifact: screenshots-macos-26-1
             scheme: MusicFetchUITests
-            expected_pngs: 62
-            expected_jsons: 62
+            expected_pngs: 54
+            expected_jsons: 54
             save_cas: false
           - os: macos-26
             label: macos-26 (2/2)
@@ -53,8 +53,8 @@ jobs:
             shard: "2"
             artifact: screenshots-macos-26-2
             scheme: MusicFetchAllTests
-            expected_pngs: 24
-            expected_jsons: 0
+            expected_pngs: 32
+            expected_jsons: 8
             save_cas: true
           - os: macos-15
             label: macos-15
@@ -107,6 +107,7 @@ jobs:
             apple/MusicFetchCore/MfCoreFFI.xcframework
             apple/MusicFetchCore/Sources/MusicFetchCore/MusicFetchCore.swift
             apple/MusicFetchCore/rust-crates.json
+            apple/MusicFetchCore/.rust-crates.sha
           key: apple-core-universal-v1-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**', 'core/vendor/**', 'scripts/build-core-apple.sh', 'scripts/lib/rust-env.sh') }}
       - name: Restore Apple core cache timestamps
         if: steps.apple-core-cache.outputs.cache-hit == 'true'
