@@ -121,8 +121,8 @@ jobs:
             core/target/aarch64-apple-darwin/release-fast/deps/libmfcore*
             core/target/debug/uniffi-bindgen-swift
             core/target/debug/.fingerprint/uniffi-bindgen-*
-          key: apple-core-inc-arm64-v1-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**') }}
-          restore-keys: apple-core-inc-arm64-v1-
+          key: apple-core-inc-arm64-v2-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**') }}
+          restore-keys: apple-core-inc-arm64-v2-
       - name: Restore precompiled MusicFetchCore Swift module
         id: swift-core-cache
         uses: actions/cache/restore@v6
@@ -142,7 +142,14 @@ jobs:
         run: scripts/build-core-apple.sh --profile release-fast --archs arm64 --skip-xcframework
       - name: Prepare precompiled MusicFetchCore Swift module
         if: steps.apple-core-cache.outputs.cache-hit == 'true'
-        run: scripts/build-swift-core.sh --archs arm64
+        run: |
+          if [[ "${{ steps.swift-core-cache.outputs.cache-hit }}" == "true" && -f apple/MusicFetchCore/Prebuilt/libMusicFetchCore.a ]]; then
+            src_lib="$(find apple/MusicFetchCore/MfCoreFFI.xcframework -maxdepth 2 -name libmfcore.a | head -n 1)"
+            rm -f apple/MusicFetchCore/Prebuilt/libmfcore.a
+            cp -cp "$src_lib" apple/MusicFetchCore/Prebuilt/libmfcore.a 2>/dev/null || cp -p "$src_lib" apple/MusicFetchCore/Prebuilt/libmfcore.a
+          else
+            scripts/build-swift-core.sh --archs arm64
+          fi
       - name: Save precompiled MusicFetchCore Swift module
         if: matrix.os == 'macos-15' && steps.swift-core-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || steps.swift-core-cache.outputs.cache-matched-key == '')
         uses: actions/cache/save@v6
@@ -158,16 +165,15 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: build/DerivedData/CompilationCache.noindex
-          key: screenshots-cas-v7-${{ matrix.os }}-${{ hashFiles('apple/project.yml', 'apple/MusicFetch/**', 'apple/MusicFetchTests/**', 'apple/MusicFetchUITests/**', 'core/Cargo.lock', 'core/crates/mfcore/**') }}
+          key: screenshots-cas-v8-${{ matrix.os }}-${{ hashFiles('apple/project.yml', 'apple/MusicFetch/**', 'apple/MusicFetchTests/**', 'apple/MusicFetchUITests/**', 'core/Cargo.lock', 'core/crates/mfcore/**') }}
           restore-keys: |
-            screenshots-cas-v7-${{ matrix.os }}-
-      - name: Environment
-        run: |
-          xcodebuild -version
-          sw_vers
-      - name: XcodeGen and displayplacer
+            screenshots-cas-v8-${{ matrix.os }}-
+      # The runners start at 1024 x 768; the windows need 1440 x 760 and no Dock over them.
+      - name: Prepare Xcode project, UI automation, and display
         run: |
           set -euo pipefail
+          xcodebuild -version
+          sw_vers
           mkdir -p /tmp/mf-tools
           if ! command -v xcodegen >/dev/null; then
             curl -sSfL -o /tmp/xcodegen.zip \
@@ -184,13 +190,10 @@ jobs:
             echo "0572c3d2918e47c7e0b9d7723907864e2ea2b53b9d3b02379769fffcf44f7ea0  /tmp/mf-tools/displayplacer" | shasum -a 256 -c -
             chmod +x /tmp/mf-tools/displayplacer
             echo "/tmp/mf-tools" >> "$GITHUB_PATH"
+            PATH="/tmp/mf-tools:$PATH"
           fi
           xcodegen generate --spec apple/project.yml --use-cache --quiet
-      - name: Allow UI automation
-        run: sudo automationmodetool enable-automationmode-without-authentication || true
-      # The runners start at 1024 x 768; the windows need 1440 x 760 and no Dock over them.
-      - name: Display
-        run: |
+          sudo automationmodetool enable-automationmode-without-authentication || true
           displayplacer list > display.txt 2>&1 || true
           python3 - <<'PY'
           import re, subprocess
@@ -238,11 +241,11 @@ jobs:
           echo "Collected $pngs PNGs and $jsons geometry JSONs"
           test "$pngs" -ge 86 && test "$jsons" -ge 62
       - name: Save Swift CompilationCache
-        if: steps.cas-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || !startsWith(steps.cas-cache.outputs.cache-matched-key, format('screenshots-cas-v7-{0}-', matrix.os)))
+        if: steps.cas-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || !startsWith(steps.cas-cache.outputs.cache-matched-key, format('screenshots-cas-v8-{0}-', matrix.os)))
         uses: actions/cache/save@v6
         with:
           path: build/DerivedData/CompilationCache.noindex
-          key: screenshots-cas-v7-${{ matrix.os }}-${{ hashFiles('apple/project.yml', 'apple/MusicFetch/**', 'apple/MusicFetchTests/**', 'apple/MusicFetchUITests/**', 'core/Cargo.lock', 'core/crates/mfcore/**') }}
+          key: screenshots-cas-v8-${{ matrix.os }}-${{ hashFiles('apple/project.yml', 'apple/MusicFetch/**', 'apple/MusicFetchTests/**', 'apple/MusicFetchUITests/**', 'core/Cargo.lock', 'core/crates/mfcore/**') }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:

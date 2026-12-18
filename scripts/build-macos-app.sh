@@ -76,7 +76,15 @@ if [[ "${MF_SKIP_CORE_BUILD:-0}" == "1" ]]; then
   [[ -d "$APPLE_DIR/MusicFetchCore/MfCoreFFI.xcframework" && -f "$APPLE_DIR/MusicFetchCore/Sources/MusicFetchCore/MusicFetchCore.swift" ]] ||
     die "MF_SKIP_CORE_BUILD=1 but apple/MusicFetchCore artifacts are missing"
   log "Using prebuilt MusicFetchCore"
-  "$ROOT_DIR/scripts/build-swift-core.sh" --archs "arm64,x86_64"
+  if [[ "${MF_SKIP_SWIFT_CORE_CHECK:-0}" == "1" && -f "$APPLE_DIR/MusicFetchCore/Prebuilt/libMusicFetchCore.a" ]]; then
+    src_lib="$(find "$APPLE_DIR/MusicFetchCore/MfCoreFFI.xcframework" -maxdepth 2 -name libmfcore.a | head -n 1 || true)"
+    [[ -f "$src_lib" ]] || die "missing libmfcore.a inside MfCoreFFI.xcframework"
+    rm -f "$APPLE_DIR/MusicFetchCore/Prebuilt/libmfcore.a"
+    cp -cp "$src_lib" "$APPLE_DIR/MusicFetchCore/Prebuilt/libmfcore.a" 2>/dev/null ||
+      cp -p "$src_lib" "$APPLE_DIR/MusicFetchCore/Prebuilt/libmfcore.a"
+  else
+    "$ROOT_DIR/scripts/build-swift-core.sh" --archs "arm64,x86_64"
+  fi
 else
   "$ROOT_DIR/scripts/build-core-apple.sh"
 fi

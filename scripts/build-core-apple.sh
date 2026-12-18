@@ -102,13 +102,19 @@ cargo_net_args=(--locked)
 if [[ -z "${CARGO_NET_OFFLINE:-}" ]] && (cd "$CORE_DIR" && cargo metadata --format-version 1 --locked --offline >/dev/null 2>&1); then
   cargo_net_args=(--locked --offline)
 fi
+rustc_extra_args=(--print native-static-libs)
+if [[ "$PROFILE" == "release-fast" && "${CARGO_INCREMENTAL:-0}" == "1" ]]; then
+  # Fine-grained CGUs apply only to mfcore (dependencies stay untouched in rust-cache)
+  # and make incremental opt-level=3 rebuilds ~3x faster on core/ edits.
+  rustc_extra_args+=(-C codegen-units=256)
+fi
 thin_libs=()
 for target in "${TARGETS[@]}"; do
   log "Building mfcore ($PROFILE, $target)"
   (
     cd "$CORE_DIR"
     cargo rustc "${cargo_net_args[@]}" -p mfcore --lib --target "$target" --crate-type staticlib \
-      ${cargo_profile_args[@]+"${cargo_profile_args[@]}"} -- --print native-static-libs
+      ${cargo_profile_args[@]+"${cargo_profile_args[@]}"} -- "${rustc_extra_args[@]}"
   ) 2>&1 | tee "$STAGE_DIR/cargo-$PROFILE-$target.log"
   thin="$CORE_DIR/target/$target/$PROFILE/libmfcore.a"
   [[ -f "$thin" ]] || die "cargo did not produce $thin"
