@@ -10,7 +10,10 @@ core/target/
 apple/build/
 apple/*.xcodeproj/
 apple/MusicFetchCore/MfCoreFFI.xcframework/
+apple/MusicFetchCore/Prebuilt/
 apple/MusicFetchCore/Sources/MusicFetchCore/MusicFetchCore.swift
+apple/MusicFetchCore/rust-crates.json
+apple/MusicFetchCore/.rust-crates.sha
 android/.gradle/
 android/build/
 android/*/build/

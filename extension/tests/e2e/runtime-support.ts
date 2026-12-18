@@ -47,27 +47,39 @@ function noise(ms: number, amplitude = 0.08): Float32Array {
   });
 }
 
+const SONGS_BY_LETTER = { a: A, b: B!, c: C!, d: D!, e: E!, f: F! } as const;
+const mediaCache = new Map<string, Uint8Array>();
+
+function mediaAsset(name: string): Uint8Array | undefined {
+  const cached = mediaCache.get(name);
+  if (cached) return cached;
+  let rendered: Uint8Array | undefined;
+  const songMatch = /^song-([a-f])\.wav$/.exec(name);
+  if (songMatch) {
+    const song = SONGS_BY_LETTER[songMatch[1] as keyof typeof SONGS_BY_LETTER];
+    rendered = encodeWav(renderSong(song, SAMPLE_RATE, 32_000), SAMPLE_RATE);
+  } else if (name === 'mix.wav') {
+    // The fake YouTube mix: A, B and C for 20 s each (truth: boundaries at 20 s and 40 s).
+    const mix = concat([renderSong(A, SAMPLE_RATE, 20_000, 0), renderSong(B!, SAMPLE_RATE, 20_000, 3000), renderSong(C!, SAMPLE_RATE, 20_000, 9000)]);
+    rendered = encodeWav(mix, SAMPLE_RATE);
+  } else if (name === 'mix-long.wav') {
+    // For the real engine, whose mix pipeline expects songs of minutes: 90 s each
+    // (boundaries at 1:30 and 3:00; youtube.html?src=/media/mix-long.wav&length=270&marks=0,90,180).
+    const long = (song: typeof A, from: number) => renderSong(longVersion(song, 120), SAMPLE_RATE, LONG_SONG_MS, from);
+    rendered = encodeWav(concat([long(A, 0), long(B!, 3000), long(C!, 9000)]), SAMPLE_RATE);
+  } else if (name === 'ad.wav') {
+    rendered = encodeWav(noise(8000), SAMPLE_RATE);
+  }
+  if (rendered) mediaCache.set(name, rendered);
+  return rendered;
+}
+
 /** The media the fixture pages play, rendered once per run. */
 export function renderMedia(): Map<string, Uint8Array> {
   const media = new Map<string, Uint8Array>();
-  for (const [letter, song] of [
-    ['a', A],
-    ['b', B],
-    ['c', C],
-    ['d', D],
-    ['e', E],
-    ['f', F],
-  ] as const) {
-    media.set(`song-${letter}.wav`, encodeWav(renderSong(song!, SAMPLE_RATE, 32_000), SAMPLE_RATE));
+  for (const name of ['song-a.wav', 'song-b.wav', 'song-c.wav', 'song-d.wav', 'song-e.wav', 'song-f.wav', 'mix.wav', 'mix-long.wav', 'ad.wav']) {
+    media.set(name, mediaAsset(name)!);
   }
-  // The fake YouTube mix: A, B and C for 20 s each (truth: boundaries at 20 s and 40 s).
-  const mix = concat([renderSong(A, SAMPLE_RATE, 20_000, 0), renderSong(B!, SAMPLE_RATE, 20_000, 3000), renderSong(C!, SAMPLE_RATE, 20_000, 9000)]);
-  media.set('mix.wav', encodeWav(mix, SAMPLE_RATE));
-  // For the real engine, whose mix pipeline expects songs of minutes: 90 s each
-  // (boundaries at 1:30 and 3:00; youtube.html?src=/media/mix-long.wav&length=270&marks=0,90,180).
-  const long = (song: typeof A, from: number) => renderSong(longVersion(song, 120), SAMPLE_RATE, LONG_SONG_MS, from);
-  media.set('mix-long.wav', encodeWav(concat([long(A, 0), long(B!, 3000), long(C!, 9000)]), SAMPLE_RATE));
-  media.set('ad.wav', encodeWav(noise(8000), SAMPLE_RATE));
   return media;
 }
 
@@ -135,7 +147,6 @@ function serveRange(req: IncomingMessage, res: ServerResponse, body: Uint8Array,
 
 /** Fixture pages, the synthetic media (with Range support for seeking) and the echo server, on 127.0.0.1. */
 export async function startFixtureServer(): Promise<FixtureServer> {
-  const media = renderMedia();
   const pages = resolve('tests/fixtures/pages');
   const echoes: EchoRecord[] = [];
   const tools = await signatureTools();
@@ -146,7 +157,7 @@ export async function startFixtureServer(): Promise<FixtureServer> {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
     const path = url.pathname;
     if (path.startsWith('/media/')) {
-      const body = media.get(path.slice('/media/'.length));
+      const body = mediaAsset(path.slice('/media/'.length));
       if (!body) return void res.writeHead(404).end();
       return serveRange(req, res, body, 'audio/wav');
     }
@@ -200,7 +211,7 @@ export async function startFixtureServer(): Promise<FixtureServer> {
 export function micFile(letter: 'a' | 'b' | 'c' | 'd' | 'e' | 'f'): string {
   const dir = mkdtempSync(join(tmpdir(), 'mf-e2e-mic-'));
   const path = join(dir, `song-${letter}.wav`);
-  writeFileSync(path, renderMedia().get(`song-${letter}.wav`)!);
+  writeFileSync(path, mediaAsset(`song-${letter}.wav`)!);
   return path;
 }
 

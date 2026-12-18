@@ -30,6 +30,7 @@ nonisolated final class FakeEngine: MusicEngine {
     }
 
     let scenario: Scenario
+    let fast: Bool
     private let pinned = Mutex<Set<String>>([DemoFixtures.mixID, DemoFixtures.nightsID])
     private let deleted = Mutex<Set<String>>([])
     private let live = Mutex<FakeSession?>(nil)
@@ -43,8 +44,14 @@ nonisolated final class FakeEngine: MusicEngine {
     /// The newest live session (unit tests emit its events with the `manual` scenario).
     var lastLiveSession: FakeSession? { live.withLock { $0 } }
 
-    init(scenario: Scenario) {
+    init(scenario: Scenario, fast: Bool = false) {
         self.scenario = scenario
+        self.fast = fast
+    }
+
+    private func pause(_ session: FakeSession, _ seconds: TimeInterval) {
+        if fast { return }
+        session.sleep(seconds)
     }
 
     var acceptsTranscripts: Bool { true }
@@ -74,7 +81,27 @@ nonisolated final class FakeEngine: MusicEngine {
             }
             var tick = 0
             var t: UInt64 = 0
+            // In fast demo mode, burst deterministically to the scenario's target frame
+            // (matching the exact tick count reached on real-time demos), then hold calmly
+            // so e.g. `hum` never drifts past tick 120 into live answers.
+            let burstLimit: Int? =
+                if self.fast {
+                    switch self.scenario {
+                    case .listening: 60
+                    case .hum: 90
+                    case .humAnswers: 144
+                    case .captureSilent: 31
+                    case .interactive where humming: 90
+                    default: nil
+                    }
+                } else {
+                    nil
+                }
             while !session.isDone {
+                if let burstLimit, tick >= burstLimit {
+                    session.sleep(0.2)
+                    continue
+                }
                 let wave = Float(0.5 + 0.35 * sin(Double(tick) / 7) + 0.1 * sin(Double(tick) / 2.3))
                 session.emit(.level(rms: self.scenario == .captureSilent ? 0 : wave, peak: min(wave + 0.2, 1)))
                 if humming, tick % 3 == 0 {
@@ -103,18 +130,18 @@ nonisolated final class FakeEngine: MusicEngine {
                     return
                 }
                 tick += 1
-                session.sleep(1.0 / 30)
+                self.pause(session, 1.0 / 30)
             }
             if session.wasCanceled {
                 session.emit(.canceled)
             } else if humming {
                 session.emit(.phase(phase: .matchingMelody, fraction: nil))
-                session.sleep(1)
+                self.pause(session, 1)
                 session.emit(.candidates(candidates: DemoFixtures.candidates, isFinal: true))
                 session.emit(.finished(outcome: .candidates(count: UInt32(DemoFixtures.candidates.count))))
             } else {
                 session.emit(.phase(phase: .recognizing, fraction: nil))
-                session.sleep(1)
+                self.pause(session, 1)
                 session.emit(.segment(segment: DemoFixtures.detail(DemoFixtures.resultID)!.segments[0]))
                 session.emit(.finished(outcome: .matched(track: DemoFixtures.houdini)))
             }
@@ -130,7 +157,7 @@ nonisolated final class FakeEngine: MusicEngine {
         session.run { session in
             session.emit(.started(sessionId: session.sessionID, kind: input.hasPrefix("/") ? .file : .link))
             session.emit(.phase(phase: .resolving, fraction: nil))
-            session.sleep(0.5)
+            self.pause(session, 0.5)
             if input.contains("spotify") || input.contains("album") {
                 session.emit(.source(info: DemoFixtures.collectionSource))
                 for segment in DemoFixtures.collectionSegments { session.emit(.segment(segment: segment)) }
@@ -143,8 +170,15 @@ nonisolated final class FakeEngine: MusicEngine {
             while fraction < 1, !session.isDone {
                 session.emit(.phase(phase: .downloading, fraction: fraction))
                 fraction += self.scenario == .downloading ? 0.004 : 0.05
-                if self.scenario == .downloading, fraction > 0.38 { fraction = 0.38 }
-                session.sleep(0.1)
+                if self.scenario == .downloading, fraction >= 0.38 {
+                    fraction = 0.38
+                    if self.fast {
+                        session.emit(.phase(phase: .downloading, fraction: fraction))
+                        while !session.isDone { session.sleep(0.2) }
+                        return
+                    }
+                }
+                self.pause(session, 0.1)
             }
             session.emit(.phase(phase: .recognizing, fraction: nil))
             let total = DemoFixtures.mixSource.durationMs ?? 0
@@ -152,7 +186,11 @@ nonisolated final class FakeEngine: MusicEngine {
                 session.emit(.segment(segment: segment))
                 let analyzed = min(segment.endMs + 40_000, total)
                 session.emit(.progress(analyzedMs: analyzed, totalMs: total, etaMs: UInt64(240_000 - index * 20_000)))
-                session.sleep(self.scenario == .mix && index >= 7 ? 3600 : 0.6)
+                if self.scenario == .mix && index >= 7 {
+                    session.sleep(3600)
+                } else {
+                    self.pause(session, 0.6)
+                }
             }
             if session.wasCanceled {
                 session.emit(.canceled)
@@ -168,7 +206,7 @@ nonisolated final class FakeEngine: MusicEngine {
         session.run { session in
             session.emit(.started(sessionId: session.sessionID, kind: .lyrics))
             session.emit(.phase(phase: .searchingLyrics, fraction: nil))
-            session.sleep(0.8)
+            self.pause(session, 0.8)
             let results = Array(DemoFixtures.candidates.prefix(3)).map { candidate -> Candidate in
                 var candidate = candidate
                 candidate.alignment = nil

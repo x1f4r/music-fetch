@@ -14,6 +14,7 @@ import { OUTPUT, tempProfile } from '../e2e/support';
 const CHROMIUM = process.env.CHROMIUM_BIN ?? '/usr/bin/chromium';
 const OUT = resolve(process.env.SCREENS_DIR ?? '.screens');
 const ONLY = (process.env.SCREENS ?? '').split(',').filter(Boolean);
+const CONCURRENCY = Math.max(1, Number(process.env.SCREENS_CONCURRENCY ?? 4));
 const AXE = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
 
 interface Finding {
@@ -55,8 +56,15 @@ describe.skipIf(!existsSync(CHROMIUM) || !existsSync(OUTPUT.chromium))('accessib
   });
 
   it('finds nothing serious in any state', async () => {
-    for (const state of DEMO_STATES.filter((s) => ONLY.length === 0 || ONLY.includes(s.id))) {
-      for (const theme of ['light', 'dark'] as const) {
+    const states = DEMO_STATES.filter((s) => ONLY.length === 0 || ONLY.includes(s.id));
+    const jobs = states.flatMap((state) => (['light', 'dark'] as const).map((theme) => ({ state, theme })));
+    const perJob: Finding[][] = Array.from({ length: jobs.length }, () => []);
+    let cursor = 0;
+
+    const worker = async () => {
+      while (cursor < jobs.length) {
+        const index = cursor++;
+        const { state, theme } = jobs[index]!;
         const page = await browser.newPage();
         try {
           await page.setViewport({ width: state.width, height: state.height });
@@ -69,13 +77,16 @@ describe.skipIf(!existsSync(CHROMIUM) || !existsSync(OUTPUT.chromium))('accessib
             return axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'] }, resultTypes: ['violations'] });
           })) as { violations: { id: string; impact: string | null; help: string; nodes: { target: string[] }[] }[] };
           for (const v of result.violations) {
-            findings.push({ state: state.id, theme, id: v.id, impact: v.impact, help: v.help, targets: v.nodes.slice(0, 6).map((n) => n.target.join(' ')) });
+            perJob[index]!.push({ state: state.id, theme, id: v.id, impact: v.impact, help: v.help, targets: v.nodes.slice(0, 6).map((n) => n.target.join(' ')) });
           }
         } finally {
           await page.close().catch(() => undefined);
         }
       }
-    }
+    };
+
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, jobs.length) }, worker));
+    for (const batch of perJob) findings.push(...batch);
     const serious = findings.filter((f) => f.impact === 'serious' || f.impact === 'critical');
     expect(serious.map((f) => `${f.state}/${f.theme} ${f.id}: ${f.targets.join(', ')}`)).toEqual([]);
   });

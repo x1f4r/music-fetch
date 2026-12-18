@@ -7,7 +7,7 @@ export default defineConfig({
     include: ['tests/screens/**/*.screens.ts'],
     testTimeout: 1_800_000,
     hookTimeout: 240_000,
-    // One browser at a time on the shared test machine.
-    fileParallelism: false,
+    // One browser at a time on the shared test machine; CI opts into parallel files.
+    fileParallelism: process.env.VITEST_FILE_PARALLELISM === '1',
   },
 });

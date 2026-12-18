@@ -132,10 +132,34 @@ fi
 # --- Build -------------------------------------------------------------------
 
 "$ROOT/scripts/fetch-android-runtime.sh"
-"$ROOT/scripts/build-core-android.sh" --abis "$abis"
+if [[ "${MF_SKIP_CORE_BUILD:-0}" == "1" ]]; then
+  [[ -f "$ANDROID_DIR/core/src/main/kotlin/app/musicfetch/core/mfcore.kt" ]] || {
+    echo "error: MF_SKIP_CORE_BUILD=1 but Kotlin bindings are missing" >&2
+    exit 1
+  }
+  IFS=',' read -r -a _abi_check <<< "$abis"
+  for _abi in "${_abi_check[@]}"; do
+    [[ -f "$ANDROID_DIR/core/src/main/jniLibs/$_abi/libmfcore.so" ]] || {
+      echo "error: MF_SKIP_CORE_BUILD=1 but jniLibs/$_abi/libmfcore.so is missing" >&2
+      exit 1
+    }
+  done
+  echo "==> Using prebuilt mfcore ($abis)"
+else
+  "$ROOT/scripts/build-core-android.sh" --abis "$abis"
+fi
 
 echo "==> assembleRelease"
-"$ANDROID_DIR/gradlew" -p "$ANDROID_DIR" --console=plain "-Pmusicfetch.abis=$abis" :app:assembleRelease
+gradle_extra_args=()
+if [[ -n "${MF_GRADLE_JVMARGS:-}" ]]; then
+  gradle_extra_args+=("-Dorg.gradle.jvmargs=$MF_GRADLE_JVMARGS")
+fi
+if [[ -n "${MF_GRADLE_EXTRA_ARGS:-}" ]]; then
+  read -r -a _mf_extra <<< "$MF_GRADLE_EXTRA_ARGS"
+  gradle_extra_args+=("${_mf_extra[@]}")
+fi
+"$ANDROID_DIR/gradlew" -p "$ANDROID_DIR" --console=plain "-Pmusicfetch.abis=$abis" \
+  ${gradle_extra_args[@]+"${gradle_extra_args[@]}"} :app:assembleRelease
 
 outputs="$ANDROID_DIR/app/build/outputs/apk/release"
 if (( unsigned )); then

@@ -5,9 +5,19 @@ name: Screenshots
 # "screenshots" artifact is a contact sheet: open index.html.
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "apple/**"
+      - "core/**"
+      - "scripts/build-core-apple.sh"
+      - "scripts/build-swift-core.sh"
+      - "scripts/screenshot-sheet.py"
+      - ".github/workflows/screenshots.yml"
   pull_request:
     paths:
       - "apple/**"
+      - "scripts/build-swift-core.sh"
       - "scripts/screenshot-sheet.py"
       - ".github/workflows/screenshots.yml"
   workflow_dispatch:
@@ -20,70 +30,182 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  core:
-    name: Engine for screenshots
-    runs-on: macos-26
-    steps:
-      - uses: actions/checkout@v7
-      - name: Toolchain
-        working-directory: core
-        run: rustup show
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: core
-          key: screenshots
-      # The demo states run on the app's fake engine; a quicker optimized build is enough.
-      - name: Build
-        env:
-          CARGO_PROFILE_RELEASE_LTO: "false"
-          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
-        run: scripts/build-core-apple.sh
-      - uses: actions/upload-artifact@v7
-        with:
-          name: screenshots-core
-          path: |
-            apple/MusicFetchCore/MfCoreFFI.xcframework
-            apple/MusicFetchCore/Sources/MusicFetchCore/MusicFetchCore.swift
-          if-no-files-found: error
-          retention-days: 3
-
   shots:
-    name: Screenshots (${{ matrix.os }})
-    needs: core
+    name: Screenshots (${{ matrix.label }})
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: macos-26
+            label: macos-26 (1/2)
             xcode: /Applications/Xcode_26.6.app
+            swift_core_key: xcode26.6-universal
+            shard: "1"
+            artifact: screenshots-macos-26-1
+            scheme: MusicFetchUITests
+            expected_pngs: 54
+            expected_jsons: 54
+            save_cas: false
+          - os: macos-26
+            label: macos-26 (2/2)
+            xcode: /Applications/Xcode_26.6.app
+            swift_core_key: xcode26.6-universal
+            shard: "2"
+            artifact: screenshots-macos-26-2
+            scheme: MusicFetchAllTests
+            expected_pngs: 32
+            expected_jsons: 8
+            save_cas: true
           - os: macos-15
+            label: macos-15
             xcode: /Applications/Xcode_26.3.app
+            swift_core_key: xcode26.3-arm64
+            shard: all
+            artifact: screenshots-macos-15
+            scheme: MusicFetchUITests
+            expected_pngs: 86
+            expected_jsons: 62
+            save_cas: true
     runs-on: ${{ matrix.os }}
     env:
       DEVELOPER_DIR: ${{ matrix.xcode }}/Contents/Developer
+      CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
         with:
-          name: screenshots-core
-          path: apple/MusicFetchCore
-      - name: Environment
+          fetch-depth: 0
+      - name: Restore Apple and Rust source timestamps
         run: |
+          python3 - <<'PY'
+          import os, subprocess
+          seen = set()
+          p = subprocess.Popen(
+              ["git", "log", "--format=format:%x00@%ct%x00", "--name-only", "-z", "--", "apple", "core"],
+              stdout=subprocess.PIPE,
+          )
+          ts = None
+          for tok in p.stdout.read().split(b"\0"):
+              tok = tok.lstrip(b"\n")
+              if not tok:
+                  continue
+              if tok.startswith(b"@"):
+                  ts = int(tok[1:])
+                  continue
+              path = tok.decode("utf-8", errors="surrogateescape")
+              if path not in seen and ts is not None and os.path.exists(path):
+                  seen.add(path)
+                  os.utime(path, (ts, ts))
+          p.wait()
+          PY
+      # Reuse the universal MusicFetchCore built and cached by CI / macOS app on main
+      # (or on this PR) so Screenshots starts immediately with no separate Rust job.
+      - name: Restore compiled Apple core
+        id: apple-core-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            apple/MusicFetchCore/MfCoreFFI.xcframework
+            apple/MusicFetchCore/Sources/MusicFetchCore/MusicFetchCore.swift
+            apple/MusicFetchCore/rust-crates.json
+            apple/MusicFetchCore/.rust-crates.sha
+          key: apple-core-universal-v1-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**', 'core/vendor/**', 'scripts/build-core-apple.sh', 'scripts/lib/rust-env.sh') }}
+      - name: Restore Apple core cache timestamps
+        if: steps.apple-core-cache.outputs.cache-hit == 'true'
+        run: |
+          ts="$(git log -1 --format=%ct -- core scripts/build-core-apple.sh scripts/lib/rust-env.sh)"
+          python3 -c '
+          import os, sys
+          ts = int(sys.argv[1])
+          for root in ["apple/MusicFetchCore/MfCoreFFI.xcframework", "apple/MusicFetchCore/Sources/MusicFetchCore/MusicFetchCore.swift", "apple/MusicFetchCore/rust-crates.json"]:
+              if os.path.isfile(root):
+                  os.utime(root, (ts, ts))
+              elif os.path.isdir(root):
+                  for dp, _, fns in os.walk(root):
+                      os.utime(dp, (ts, ts))
+                      for fn in fns:
+                          os.utime(os.path.join(dp, fn), (ts, ts))
+          ' "$ts"
+      - uses: ./.github/actions/setup-rust
+        if: steps.apple-core-cache.outputs.cache-hit != 'true'
+        with:
+          targets: "aarch64-apple-darwin"
+      - name: Restore arm64 release-fast Rust cache
+        id: apple-core-arm64-fast
+        if: steps.apple-core-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            core/target/aarch64-apple-darwin/release-fast/deps
+            core/target/aarch64-apple-darwin/release-fast/build
+            core/target/aarch64-apple-darwin/release-fast/.fingerprint
+            core/target/aarch64-apple-darwin/release-fast/incremental
+            core/target/release-fast/deps
+            core/target/release-fast/build
+            core/target/release-fast/.fingerprint
+            core/target/debug/uniffi-bindgen-swift
+            core/target/debug/.uniffi-bindgen-swift.sha
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/src
+          key: apple-core-arm64-fast-v3-${{ hashFiles('core/Cargo.lock', 'core/rust-toolchain.toml') }}-${{ hashFiles('core/Cargo.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**', 'core/vendor/**') }}
+          restore-keys: |
+            apple-core-arm64-fast-v3-${{ hashFiles('core/Cargo.lock', 'core/rust-toolchain.toml') }}-
+            apple-core-arm64-fast-v3-
+      - uses: Swatinem/rust-cache@v2
+        if: steps.apple-core-cache.outputs.cache-hit != 'true' && steps.apple-core-arm64-fast.outputs.cache-matched-key == ''
+        with:
+          workspaces: core
+          shared-key: apple-macos-v2
+          save-if: "false"
+      - name: Restore precompiled MusicFetchCore Swift module
+        id: swift-core-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            apple/MusicFetchCore/Prebuilt/Headers
+            apple/MusicFetchCore/Prebuilt/Modules
+            apple/MusicFetchCore/Prebuilt/libMusicFetchCore.a
+            apple/MusicFetchCore/Prebuilt/stamp
+          key: musicfetchcore-swift-v1-${{ matrix.swift_core_key }}-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/crates/mfcore/**', 'scripts/build-swift-core.sh') }}
+          restore-keys: musicfetchcore-swift-v1-${{ matrix.swift_core_key }}-
+      - name: Restore Swift CompilationCache
+        id: cas-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: build/DerivedData/CompilationCache.noindex
+          key: screenshots-cas-v8-${{ matrix.os }}-${{ hashFiles('apple/project.yml', 'apple/MusicFetch/**', 'apple/MusicFetchTests/**', 'apple/MusicFetchUITests/**', 'core/Cargo.lock', 'core/crates/mfcore/**') }}
+          restore-keys: |
+            screenshots-cas-v8-${{ matrix.os }}-
+      # Overlap tools/display setup with arm64 core fallback rebuild when core/ changed.
+      - name: Prepare core, Xcode project, UI automation, and display
+        env:
+          MF_CORE_PROFILE: release-fast
+          CARGO_INCREMENTAL: "1"
+          CARGO_NET_OFFLINE: ${{ startsWith(steps.apple-core-arm64-fast.outputs.cache-matched-key, format('apple-core-arm64-fast-v3-{0}-', hashFiles('core/Cargo.lock', 'core/rust-toolchain.toml'))) && 'true' || 'false' }}
+        run: |
+          set -euo pipefail
           xcodebuild -version
           sw_vers
-          system_profiler SPDisplaysDataType | grep -E 'Resolution|Retina' || true
-      - name: XcodeGen
-        run: |
-          brew install xcodegen
-          xcodegen generate --spec apple/project.yml --quiet
-      - name: Allow UI automation
-        run: sudo automationmodetool enable-automationmode-without-authentication || true
-      # The runners start at 1024 x 768; the windows need 1440 x 760 and no Dock over them.
-      - name: Display
-        run: |
-          brew install displayplacer >/dev/null 2>&1 || true
-          displayplacer list > display.txt 2>&1 || true
-          python3 - <<'PY'
+          (
+            set -euo pipefail
+            mkdir -p /tmp/mf-tools
+            if ! command -v xcodegen >/dev/null; then
+              curl -sSfL -o /tmp/xcodegen.zip \
+                https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+              echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  /tmp/xcodegen.zip" | shasum -a 256 -c -
+              unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen-pkg
+              rm -f /tmp/xcodegen.zip
+            fi
+            if ! command -v displayplacer >/dev/null; then
+              curl -sSfL -o /tmp/mf-tools/displayplacer \
+                https://github.com/jakehilborn/displayplacer/releases/download/v1.4.0/displayplacer-apple-v140
+              echo "0572c3d2918e47c7e0b9d7723907864e2ea2b53b9d3b02379769fffcf44f7ea0  /tmp/mf-tools/displayplacer" | shasum -a 256 -c -
+              chmod +x /tmp/mf-tools/displayplacer
+            fi
+            PATH="/tmp/xcodegen-pkg/xcodegen/bin:/tmp/mf-tools:$PATH"
+            sudo automationmodetool enable-automationmode-without-authentication || true
+            displayplacer list > display.txt 2>&1 || true
+            python3 -c '
           import re, subprocess
           text = open("display.txt").read()
           print(text[:3000])
@@ -99,36 +221,68 @@ jobs:
               arg = f"id:{screen.group(1)} res:{w}x{h} hz:{hz} color_depth:{depth} enabled:true scaling:off origin:(0,0) degree:0"
               print("displayplacer", arg)
               subprocess.run(["displayplacer", arg])
-          PY
-          defaults write com.apple.dock autohide -bool true && killall Dock || true
-          sleep 2
-          system_profiler SPDisplaysDataType | grep -iE 'resolution|ui looks' || true
-      - name: Unit tests
-        if: matrix.os == 'macos-26'
-        run: |
-          xcodebuild test -project apple/MusicFetch.xcodeproj -scheme MusicFetch -configuration Debug \
-            -destination 'platform=macOS,arch=arm64' -derivedDataPath build/DerivedData \
-            -resultBundlePath build/unit.xcresult CODE_SIGN_IDENTITY=- | tail -n 60
-          test "${PIPESTATUS[0]}" -eq 0
-      - name: Screenshots
-        run: |
-          xcodebuild test -project apple/MusicFetch.xcodeproj -scheme MusicFetchUITests -configuration Debug \
-            -destination 'platform=macOS,arch=arm64' -derivedDataPath build/DerivedData \
-            -resultBundlePath build/shots.xcresult CODE_SIGN_IDENTITY=- | grep -E 'error:|failed|passed|Executed|\*\*' | tail -n 200
-          test "${PIPESTATUS[0]}" -eq 0
-      - name: Collect
-        if: always()
-        run: |
-          if [ -d build/shots.xcresult ]; then
-            xcrun xcresulttool export attachments --path build/shots.xcresult --output-path build/shots-raw
-            python3 scripts/screenshot-sheet.py collect --label "${{ matrix.os }}" build/shots-raw build/shots
-            python3 scripts/screenshot-sheet.py sheet --out build/sheet build/shots
+          '
+            defaults write com.apple.dock autohide -bool true && killall Dock || true
+            for _ in $(seq 30); do
+              pgrep -x Dock >/dev/null && break
+              sleep 0.1
+            done
+          ) &
+          tools_pid=$!
+
+          if [[ "${{ steps.apple-core-cache.outputs.cache-hit }}" != "true" ]]; then
+            scripts/build-core-apple.sh --profile release-fast --archs arm64 --skip-xcframework
+          elif [[ "${{ steps.swift-core-cache.outputs.cache-hit }}" == "true" && -f apple/MusicFetchCore/Prebuilt/libMusicFetchCore.a ]]; then
+            src_lib="$(find apple/MusicFetchCore/MfCoreFFI.xcframework -maxdepth 2 -name libmfcore.a | head -n 1)"
+            rm -f apple/MusicFetchCore/Prebuilt/libmfcore.a
+            cp -cp "$src_lib" apple/MusicFetchCore/Prebuilt/libmfcore.a 2>/dev/null || cp -p "$src_lib" apple/MusicFetchCore/Prebuilt/libmfcore.a
+          else
+            scripts/build-swift-core.sh --archs arm64
           fi
+
+          wait "$tools_pid"
+          [[ -d /tmp/xcodegen-pkg/xcodegen/bin ]] && echo "/tmp/xcodegen-pkg/xcodegen/bin" >> "$GITHUB_PATH" && PATH="/tmp/xcodegen-pkg/xcodegen/bin:$PATH"
+          [[ -d /tmp/mf-tools ]] && echo "/tmp/mf-tools" >> "$GITHUB_PATH" && PATH="/tmp/mf-tools:$PATH"
+          xcodegen generate --spec apple/project.yml --use-cache --quiet
+      - name: Save precompiled MusicFetchCore Swift module
+        if: matrix.os == 'macos-15' && steps.swift-core-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || steps.swift-core-cache.outputs.cache-matched-key == '')
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            apple/MusicFetchCore/Prebuilt/Headers
+            apple/MusicFetchCore/Prebuilt/Modules
+            apple/MusicFetchCore/Prebuilt/libMusicFetchCore.a
+            apple/MusicFetchCore/Prebuilt/stamp
+          key: musicfetchcore-swift-v1-${{ matrix.swift_core_key }}-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/crates/mfcore/**', 'scripts/build-swift-core.sh') }}
+      - name: Unit tests and screenshots
+        run: |
+          rm -rf build/shots
+          mkdir -p build/shots
+          printf '%s\n%s\n%s\n' "${{ github.workspace }}/build/shots" "${{ matrix.os }}" "${{ matrix.shard }}" > /tmp/mf-shots-out.txt
+          trap 'rm -f /tmp/mf-shots-out.txt' EXIT
+          xcodebuild test -project apple/MusicFetch.xcodeproj -scheme "${{ matrix.scheme }}" -configuration Debug \
+            -destination 'platform=macOS,arch=arm64' -derivedDataPath build/DerivedData \
+            CODE_SIGN_IDENTITY=- \
+            COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf GCC_GENERATE_DEBUGGING_SYMBOLS=NO SWIFT_EMIT_LOC_STRINGS=NO \
+            COMPILATION_CACHE_ENABLE_CACHING=YES SWIFT_ENABLE_PREFIX_MAPPING=YES CLANG_ENABLE_PREFIX_MAPPING=YES \
+            | grep --line-buffered -E '^(CompileSwiftSources|Ld |CodeSign )|error:|failed|passed|Executed|Testing started|timing:|cacheable tasks|\*\*'
+          test "${PIPESTATUS[0]}" -eq 0
+          pngs="$(find build/shots -maxdepth 1 -name '*.png' | wc -l | tr -d ' ')"
+          jsons="$(find build/shots -maxdepth 1 -name '*.json' | wc -l | tr -d ' ')"
+          echo "Collected $pngs PNGs and $jsons geometry JSONs"
+          test "$pngs" -ge "${{ matrix.expected_pngs }}" && test "$jsons" -ge "${{ matrix.expected_jsons }}"
+      - name: Save Swift CompilationCache
+        if: matrix.save_cas && steps.cas-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || !startsWith(steps.cas-cache.outputs.cache-matched-key, format('screenshots-cas-v8-{0}-', matrix.os)))
+        uses: actions/cache/save@v6
+        with:
+          path: build/DerivedData/CompilationCache.noindex
+          key: screenshots-cas-v8-${{ matrix.os }}-${{ hashFiles('apple/project.yml', 'apple/MusicFetch/**', 'apple/MusicFetchTests/**', 'apple/MusicFetchUITests/**', 'core/Cargo.lock', 'core/crates/mfcore/**') }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: screenshots-${{ matrix.os }}
+          name: ${{ matrix.artifact }}
           path: build/shots
+          compression-level: 0
           retention-days: 14
 
   sheet:
@@ -138,14 +292,31 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/screenshot-sheet.py
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v8
         with:
           pattern: screenshots-macos-*
           path: build/shots
       - name: Contact sheet
-        run: python3 scripts/screenshot-sheet.py sheet --out build/sheet build/shots/screenshots-macos-26 build/shots/screenshots-macos-15
+        run: |
+          mkdir -p build/shots/screenshots-macos-26
+          for dir in build/shots/screenshots-macos-26-*; do
+            [ -d "$dir" ] && cp -a "$dir"/. build/shots/screenshots-macos-26/
+          done
+          python3 scripts/screenshot-sheet.py sheet --out build/sheet build/shots/screenshots-macos-26 build/shots/screenshots-macos-15
+          if [[ "${{ needs.shots.result }}" == "success" ]]; then
+            for dir in build/shots/screenshots-macos-26 build/shots/screenshots-macos-15; do
+              pngs="$(find "$dir" -maxdepth 1 -name '*.png' | wc -l | tr -d ' ')"
+              jsons="$(find "$dir" -maxdepth 1 -name '*.json' | wc -l | tr -d ' ')"
+              echo "$dir: $pngs PNGs, $jsons geometry JSONs"
+              test "$pngs" -ge 86 && test "$jsons" -ge 62
+            done
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: screenshots
           path: build/sheet
+          compression-level: 0
           retention-days: 14

@@ -141,13 +141,17 @@ struct ToolbarGeometry {
         var out: [Box] = []
         guard let root = themeFrame else { return out }
         func walk(_ view: NSView) {
-            let name = String(describing: type(of: view))
+            if view is NSScrollView || view is NSTableView || view is NSCollectionView || view is NSTextView {
+                return
+            }
+            let cName = object_getClassName(view)
+            let name = String(cString: cName)
             if name == "NSToolbarPlatterView" || name == "NSToolbarItemViewer" || name == "NSSplitDividerView"
                 || name.hasPrefix("NSToolbarClippedItemsIndicator") || name == "NSSearchToolbarItemView"
             {
                 out.append(Box(kind: name, frame: view.convert(view.bounds, to: nil)))
             }
-            view.subviews.forEach(walk)
+            for sub in view.subviews { walk(sub) }
         }
         walk(root)
         return out
@@ -162,6 +166,93 @@ struct ToolbarGeometry {
         guard let item = window.toolbar?.items.first(where: { $0.label == label }), let view = item.view, view.window != nil
         else { return nil }
         return view.convert(view.bounds, to: nil)
+    }
+
+    /// Finds the window-coordinate frame of a toolbar view by accessibility identifier.
+    func viewFrame(identifier: String) -> CGRect? {
+        guard let root = themeFrame else { return nil }
+        let band = window.frame.height - toolbarHeight
+        var found: CGRect?
+        func walk(_ view: NSView) {
+            if found != nil { return }
+            if view.accessibilityIdentifier() == identifier, !view.isHiddenOrHasHiddenAncestor, view.window != nil {
+                let frame = view.convert(view.bounds, to: nil)
+                if frame.width > 1, frame.height > 1, frame.minY >= band - 4 {
+                    found = frame
+                    return
+                }
+            }
+            for sub in view.subviews { walk(sub) }
+        }
+        walk(root)
+        return found
+    }
+
+    /// Toolbar geometry check in the schema consumed by `scripts/screenshot-sheet.py`.
+    func checkForScreenshot(state: String, variant: String, listenExpected: Bool, inspectorShown: Bool) -> (json: Data, violations: [String]) {
+        var violations: [String] = []
+        let all = boxes
+        let band = window.frame.height - toolbarHeight
+        let items = all.filter {
+            ($0.kind == "NSToolbarPlatterView" || $0.kind == "NSToolbarItemViewer" || $0.kind == "NSSearchToolbarItemView")
+                && $0.frame.minY >= band - 1 && $0.frame.height < 60 && $0.frame.width > 1 && $0.frame.height > 1
+        }
+        let dividers = all.filter { $0.kind == "NSSplitDividerView" && $0.frame.minX < window.frame.width - 1 }.map(\.frame.midX)
+        for item in items {
+            for x in dividers where item.frame.minX + 0.5 < x && x < item.frame.maxX - 0.5 {
+                violations.append("\(item.kind) \(Int(item.frame.minX))–\(Int(item.frame.maxX)) crosses the divider at x=\(Int(x))")
+            }
+        }
+        let platters = items.filter { $0.kind == "NSToolbarPlatterView" }
+        if let first = platters.first {
+            for platter in platters where abs(platter.frame.midY - first.frame.midY) > 0.5 || abs(platter.frame.height - first.frame.height) > 0.5 {
+                violations.append("platter \(Int(platter.frame.minX)) is off the toolbar line")
+            }
+        }
+        let overflowed = all.contains(where: { $0.kind.hasPrefix("NSToolbarClippedItemsIndicator") })
+        if window.frame.width >= 1000, overflowed {
+            violations.append("toolbar overflows")
+        }
+        let listen = viewFrame(identifier: "mf.listen") ?? item(Copy.listenAction)
+        let toggle = viewFrame(identifier: "mf.inspectorToggle") ?? item(Copy.inspector)
+        if listenExpected {
+            let visible = listen.map { $0.width > 1 && $0.height > 1 && $0.maxX <= window.frame.width + 1 } ?? false
+            if !visible {
+                violations.append("Listen is missing from the toolbar (overflow?)")
+            }
+        }
+        if let listen, let toggle, abs(listen.midY - toggle.midY) > 1 {
+            violations.append("Listen and the inspector toggle are not on one line")
+        }
+        if inspectorShown, let inspectorDivider = dividers.filter({ $0 > window.frame.width / 2 }).max() {
+            if let listen, listen.maxX > inspectorDivider + 0.5 {
+                violations.append("Listen ends at \(Int(listen.maxX)), past the inspector divider at \(Int(inspectorDivider))")
+            }
+            // macOS 26 puts the inspector toggle in the inspector's trailing toolbar segment;
+            // macOS 15 keeps it on the trailing edge of the detail toolbar just left of the divider.
+            if #available(macOS 26, *), let toggle, toggle.minX < inspectorDivider - 0.5 {
+                violations.append("the inspector toggle starts at \(Int(toggle.minX)), before the inspector divider")
+            }
+        }
+        let report: [String: Any] = [
+            "state": state,
+            "variant": variant,
+            "ok": violations.isEmpty,
+            "violations": violations,
+            "window": ["w": window.frame.width, "h": window.frame.height],
+            "dividers": dividers,
+            "items": items.map { [
+                "type": $0.kind,
+                "id": "",
+                "label": "",
+                "x": $0.frame.minX,
+                "y": window.frame.height - $0.frame.maxY,
+                "w": $0.frame.width,
+                "h": $0.frame.height,
+            ] },
+        ]
+        let data = (try? JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])) ?? Data()
+        return (data, violations)
     }
 
     func check(listenExpected: Bool, inspectorShown: Bool) -> [String: Any] {
@@ -193,7 +284,7 @@ struct ToolbarGeometry {
         if listenExpected, listen == nil || listen?.width == 0 {
             violations.append("Listen is missing")
         }
-        if inspectorShown, let inspectorDivider = dividers.max() {
+        if inspectorShown, let inspectorDivider = dividers.filter({ $0 > window.frame.width / 2 }).max() {
             if let listen, listen.maxX > inspectorDivider {
                 violations.append("Listen ends at \(Int(listen.maxX)), past the inspector divider at \(Int(inspectorDivider))")
             }

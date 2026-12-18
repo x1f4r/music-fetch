@@ -67,7 +67,7 @@ final class SettingsModel {
 
     init(app: AppModel) {
         self.app = app
-        launchAtLogin = SMAppService.mainApp.status == .enabled
+        launchAtLogin = app.isDemo ? false : SMAppService.mainApp.status == .enabled
     }
 
     // MARK: - Credentials

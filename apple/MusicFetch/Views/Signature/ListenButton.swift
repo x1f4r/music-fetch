@@ -100,8 +100,8 @@ struct ListenButton: View {
         case .listening where listen.impression:
             ProgressRing(progress: listen.ringProgress, lineWidth: 1.5)
                 .frame(width: radius * 2, height: radius * 2)
-                .animation(.linear(duration: 0.1), value: listen.ringProgress)
-                .transition(.opacity.animation(.easeOut(duration: 0.15)))
+                .animation(listen.fastDemo ? .linear(duration: 0) : .linear(duration: 0.1), value: listen.ringProgress)
+                .transition(.opacity.animation(listen.fastDemo ? .linear(duration: 0) : .easeOut(duration: 0.15)))
         case .link:
             switch listen.linkSession?.phase {
             case .downloading:

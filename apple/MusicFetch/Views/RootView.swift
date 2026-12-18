@@ -191,20 +191,21 @@ struct SessionScreen: View {
     @State private var model: SessionModel?
 
     var body: some View {
+        let resolved = model ?? app.cachedSession(id)
         Group {
-            if let model {
-                SessionContentView(model: model)
+            if let resolved {
+                SessionContentView(model: resolved)
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .task(id: id) { model = await app.session(id) }
-        .navigationTitle(model?.title ?? "")
+        .navigationTitle(resolved?.title ?? "")
         .toolbar(removing: .title)
         .toolbar {
             TrailingActionsSpacer()
-            if let model {
-                SessionToolbarItems(model: model)
+            if let resolved {
+                SessionToolbarItems(model: resolved)
             }
             ToolbarItem { ListenToolbarButton() }
         }
