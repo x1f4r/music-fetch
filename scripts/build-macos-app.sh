@@ -87,6 +87,19 @@ xcodegen generate --spec "$APPLE_DIR/project.yml" --use-cache --quiet
 
 log "Building $APP_NAME (Release)"
 XCODEBUILD_LOG="$BUILD_DIR/xcodebuild.log"
+xcode_extra_args=()
+if [[ -n "${MF_SWIFT_COMPILATION_MODE:-}" ]]; then
+  xcode_extra_args+=("SWIFT_COMPILATION_MODE=$MF_SWIFT_COMPILATION_MODE")
+fi
+if [[ "${MF_ENABLE_XCODE_CACHE:-0}" == "1" ]]; then
+  xcode_extra_args+=(
+    COMPILATION_CACHE_ENABLE_CACHING=YES
+    SWIFT_ENABLE_PREFIX_MAPPING=YES
+    CLANG_ENABLE_PREFIX_MAPPING=YES
+    DEBUG_INFORMATION_FORMAT=dwarf
+    GCC_GENERATE_DEBUGGING_SYMBOLS=NO
+  )
+fi
 if ! xcodebuild build \
   -project "$APPLE_DIR/MusicFetch.xcodeproj" \
   -scheme MusicFetch \
@@ -100,6 +113,7 @@ if ! xcodebuild build \
   CODE_SIGN_STYLE=Manual \
   ENABLE_HARDENED_RUNTIME=NO \
   COMPILER_INDEX_STORE_ENABLE=NO \
+  ${xcode_extra_args[@]+"${xcode_extra_args[@]}"} \
   >"$XCODEBUILD_LOG" 2>&1; then
   grep -E 'error:|\*\* BUILD' "$XCODEBUILD_LOG" | tail -n 30 >&2 || true
   die "xcodebuild failed (full log: ${XCODEBUILD_LOG#"$ROOT_DIR"/})"

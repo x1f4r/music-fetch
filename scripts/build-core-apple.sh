@@ -82,6 +82,9 @@ die() {
   printf 'error: %s\n' "$*" >&2
   exit 1
 }
+fast_cp() {
+  cp -c "$1" "$2" 2>/dev/null || cp "$1" "$2"
+}
 
 mkdir -p "$STAGE_DIR"
 
@@ -93,12 +96,16 @@ if [[ "$PROFILE" == "release" ]]; then
 elif [[ "$PROFILE" != "debug" ]]; then
   cargo_profile_args=(--profile "$PROFILE")
 fi
+cargo_net_args=(--locked)
+if [[ -z "${CARGO_NET_OFFLINE:-}" ]] && (cd "$CORE_DIR" && cargo metadata --format-version 1 --locked --offline >/dev/null 2>&1); then
+  cargo_net_args=(--locked --offline)
+fi
 thin_libs=()
 for target in "${TARGETS[@]}"; do
   log "Building mfcore ($PROFILE, $target)"
   (
     cd "$CORE_DIR"
-    cargo rustc -p mfcore --lib --target "$target" --crate-type staticlib \
+    cargo rustc "${cargo_net_args[@]}" -p mfcore --lib --target "$target" --crate-type staticlib \
       ${cargo_profile_args[@]+"${cargo_profile_args[@]}"} -- --print native-static-libs
   ) 2>&1 | tee "$STAGE_DIR/cargo-$PROFILE-$target.log"
   thin="$CORE_DIR/target/$target/$PROFILE/libmfcore.a"
@@ -113,12 +120,12 @@ METADATA_LIB="${thin_libs[0]}"
 LIB="$STAGE_DIR/universal-$PROFILE/libmfcore.a"
 mkdir -p "$(dirname "$LIB")"
 if ((${#thin_libs[@]} == 1)); then
-  cp "${thin_libs[0]}" "$LIB.tmp"
+  fast_cp "${thin_libs[0]}" "$LIB.tmp"
 else
   lipo -create "${thin_libs[@]}" -output "$LIB.tmp"
 fi
 # Keep the old file (and its mtime) when nothing changed, so the xcframework stamp holds.
-if cmp -s "$LIB.tmp" "$LIB"; then rm -f "$LIB.tmp"; else mv "$LIB.tmp" "$LIB"; fi
+if [[ -f "$LIB" ]] && cmp -s "$LIB.tmp" "$LIB"; then rm -f "$LIB.tmp"; else mv "$LIB.tmp" "$LIB"; fi
 archs="$(lipo -archs "$LIB")"
 for arch in "${ARCH_LIST[@]}"; do
   [[ " $archs " == *" $arch "* ]] || die "library lacks $arch (has: $archs)"
@@ -174,11 +181,11 @@ done
 
 # 3. Swift bindings, C header and module map.
 log "Generating Swift bindings"
+BINDGEN="$CORE_DIR/target/debug/uniffi-bindgen-swift"
 (
   cd "$CORE_DIR"
-  cargo build --quiet -p uniffi-bindgen --bin uniffi-bindgen-swift
+  cargo build "${cargo_net_args[@]}" --quiet -p uniffi-bindgen --bin uniffi-bindgen-swift
 )
-BINDGEN="$CORE_DIR/target/debug/uniffi-bindgen-swift"
 
 GEN_DIR="$STAGE_DIR/generated"
 rm -rf "$GEN_DIR"
@@ -235,8 +242,27 @@ stamp="$(
   } | shasum -a 256 | cut -d ' ' -f 1
 )"
 STAMP_FILE="$STAGE_DIR/xcframework.stamp"
+expected_slice="macos-arm64_x86_64"
+if ((${#TARGETS[@]} == 1)); then
+  if [[ "${ARCH_LIST[0]}" == "arm64" ]]; then
+    expected_slice="macos-arm64"
+  else
+    expected_slice="macos-x86_64"
+  fi
+fi
 if [[ -d "$XCFRAMEWORK" && -f "$STAMP_FILE" && "$(cat "$STAMP_FILE")" == "$stamp" ]]; then
   log "XCFramework unchanged"
+elif [[ -f "$XCFRAMEWORK/Info.plist" && -f "$XCFRAMEWORK/$expected_slice/libmfcore.a" \
+  && -f "$XCFRAMEWORK/$expected_slice/Headers/$FFI_MODULE.h" \
+  && -f "$XCFRAMEWORK/$expected_slice/Headers/module.modulemap" ]] \
+  && grep -q "<string>$expected_slice</string>" "$XCFRAMEWORK/Info.plist" \
+  && cmp -s "$GEN_DIR/headers/$FFI_MODULE.h" "$XCFRAMEWORK/$expected_slice/Headers/$FFI_MODULE.h" \
+  && cmp -s "$modulemap" "$XCFRAMEWORK/$expected_slice/Headers/module.modulemap"; then
+  # Fast path: headers and slice layout are identical; replace only libmfcore.a in place
+  # so Xcode skips recompiling MusicFetchCore.swift and only re-links the app binary.
+  fast_cp "$LIB" "$XCFRAMEWORK/$expected_slice/libmfcore.a"
+  printf '%s\n' "$stamp" >"$STAMP_FILE"
+  log "Updated ${XCFRAMEWORK#"$ROOT_DIR"/}/$expected_slice/libmfcore.a in place ($(du -sh "$XCFRAMEWORK" | cut -f 1))"
 else
   # Preserve header/modulemap mtimes when content is unchanged so Xcode does not
   # recompile MusicFetchCore.swift unnecessarily when only libmfcore.a is rebuilt.

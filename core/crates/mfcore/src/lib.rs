@@ -15,9 +15,6 @@
 #[cfg(feature = "ffi")]
 uniffi::setup_scaffolding!();
 
-#[allow(dead_code)]
-const _CI_RUST_WARM_PROBE: u8 = 2;
-
 pub mod audio;
 pub mod catalog;
 pub mod config;

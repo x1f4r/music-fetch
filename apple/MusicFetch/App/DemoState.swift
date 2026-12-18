@@ -1,10 +1,14 @@
 import AppKit
+#if DEBUG
 import Darwin
+#endif
 import Foundation
 import MusicFetchCore
 import Observation
 import QuartzCore
+#if DEBUG
 import Synchronization
+#endif
 
 /// Deterministic app states for screenshots: launch with `-MFDemoState <state>`.
 /// The app then runs on `FakeEngine` and never touches the real library, and nothing
@@ -27,7 +31,11 @@ nonisolated struct DemoState: Sendable {
     var windowSize: CGSize?
     var appearance: String?
     var reduceMotion = false
+    #if DEBUG
     var fast = false
+    #else
+    var fast: Bool { false }
+    #endif
     var inspector: Bool?
     var language: AppLanguage?
     /// Laid out in a window that is never shown (`-MFRender`): no activation, no
@@ -61,7 +69,9 @@ nonisolated struct DemoState: Sendable {
         state.windowSize = defaults.string(forKey: "MFWindowSize").flatMap(Self.size)
         state.appearance = defaults.string(forKey: "MFAppearance")?.lowercased()
         state.reduceMotion = defaults.bool(forKey: "MFReduceMotion")
+        #if DEBUG
         state.fast = defaults.bool(forKey: "MFDemoFast")
+        #endif
         state.inspector = defaults.object(forKey: "MFInspector") != nil ? defaults.bool(forKey: "MFInspector") : nil
         state.language = defaults.string(forKey: "MFLanguage").flatMap(AppLanguage.init(rawValue:))
         return state
@@ -755,9 +765,13 @@ final class DemoSessionHost {
                 }
                 positioned = true
             }
-            NSApp.activate()
-            mainWindow.makeKeyAndOrderFront(nil)
-            mainWindow.orderFrontRegardless()
+            if !NSApp.isActive {
+                NSApp.activate()
+            }
+            if NSApp.keyWindow !== mainWindow {
+                mainWindow.makeKeyAndOrderFront(nil)
+                mainWindow.orderFrontRegardless()
+            }
         }
 
         // 3. Build a brand-new AppModel; remount RootView when required, otherwise start directly.
@@ -811,9 +825,8 @@ final class DemoSessionHost {
             if captureWindow.appearance?.name != targetAppearance?.name {
                 captureWindow.appearance = targetAppearance
             }
-            if isSettings {
+            if isSettings, !captureWindow.isKeyWindow {
                 captureWindow.orderFrontRegardless()
-                CATransaction.flush()
             }
         }
 

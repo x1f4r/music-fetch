@@ -371,13 +371,13 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Restore Apple source timestamps
+      - name: Restore Apple and Rust source timestamps
         run: |
           python3 - <<'PY'
           import os, subprocess
           seen = set()
           p = subprocess.Popen(
-              ["git", "log", "--format=format:%x00@%ct%x00", "--name-only", "-z", "--", "apple", "THIRD_PARTY_NOTICES.md"],
+              ["git", "log", "--format=format:%x00@%ct%x00", "--name-only", "-z", "--", "apple", "core", "THIRD_PARTY_NOTICES.md"],
               stdout=subprocess.PIPE,
           )
           ts = None
@@ -394,17 +394,18 @@ jobs:
                   os.utime(path, (ts, ts))
           p.wait()
           PY
-      - name: Cache compiled Apple core
+      - name: Restore compiled Apple core
         id: apple-core-cache
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: |
             apple/MusicFetchCore/MfCoreFFI.xcframework
             apple/MusicFetchCore/Sources/MusicFetchCore/MusicFetchCore.swift
             apple/MusicFetchCore/rust-crates.json
           key: apple-core-universal-v1-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**', 'core/vendor/**', 'scripts/build-core-apple.sh', 'scripts/lib/rust-env.sh') }}
+          restore-keys: apple-core-universal-v1-
       - name: Restore Apple core cache timestamps
-        if: steps.apple-core-cache.outputs.cache-hit == 'true'
+        if: steps.apple-core-cache.outputs.cache-matched-key != ''
         run: |
           ts="$(git log -1 --format=%ct -- core scripts/build-core-apple.sh scripts/lib/rust-env.sh)"
           python3 -c '
@@ -428,6 +429,30 @@ jobs:
         with:
           workspaces: core
           shared-key: apple-macos-v2
+      - name: Restore incremental mfcore cache (arm64)
+        id: apple-core-inc-arm64
+        if: steps.apple-core-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            core/target/aarch64-apple-darwin/release-fast/incremental
+            core/target/aarch64-apple-darwin/release-fast/.fingerprint/mfcore-*
+            core/target/aarch64-apple-darwin/release-fast/deps/libmfcore*
+            core/target/debug/uniffi-bindgen-swift
+            core/target/debug/.fingerprint/uniffi-bindgen-*
+          key: apple-core-inc-arm64-v1-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**') }}
+          restore-keys: apple-core-inc-arm64-v1-
+      - name: Restore incremental mfcore cache (x86_64)
+        id: apple-core-inc-x86_64
+        if: steps.apple-core-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            core/target/x86_64-apple-darwin/release-fast/incremental
+            core/target/x86_64-apple-darwin/release-fast/.fingerprint/mfcore-*
+            core/target/x86_64-apple-darwin/release-fast/deps/libmfcore*
+          key: apple-core-inc-x86_64-v1-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**') }}
+          restore-keys: apple-core-inc-x86_64-v1-
       - uses: actions/cache@v6
         with:
           path: |
@@ -435,17 +460,18 @@ jobs:
             apple/build/downloads
           key: macos-runtime-${{ runner.os }}-${{ hashFiles('scripts/fetch-macos-runtime.sh') }}
           restore-keys: macos-runtime-${{ runner.os }}-
-      - name: Restore Swift Release cache
+      - name: Restore Swift Release CAS cache
         id: macos-swift-cache
         uses: actions/cache/restore@v6
         with:
           path: |
+            apple/build/DerivedData/CompilationCache.noindex
             apple/build/DerivedData/Build/Intermediates.noindex
             apple/build/DerivedData/Build/Products/Release
             apple/build/SourcePackages
             apple/MusicFetch.xcodeproj
-          key: macos-swift-release-v1-${{ runner.os }}-xcode26.3-${{ hashFiles('apple/**/*.swift', 'apple/project.yml', 'apple/MusicFetchCore/Package.swift') }}
-          restore-keys: macos-swift-release-v1-${{ runner.os }}-xcode26.3-
+          key: macos-swift-cas-v2-${{ runner.os }}-xcode26.3-${{ hashFiles('apple/**/*.swift', 'apple/project.yml', 'apple/MusicFetchCore/Package.swift') }}
+          restore-keys: macos-swift-cas-v2-${{ runner.os }}-xcode26.3-
       - name: XcodeGen
         run: |
           xcodebuild -version
@@ -459,33 +485,104 @@ jobs:
           fi
       - name: Warm PR release-fast Rust cache (main only)
         if: github.event_name == 'push' && steps.apple-core-cache.outputs.cache-hit != 'true'
+        env:
+          CARGO_INCREMENTAL: "1"
         run: scripts/build-core-apple.sh --profile release-fast
+      - name: Warm PR Swift CAS cache (main only)
+        if: github.event_name == 'push' && steps.macos-swift-cache.outputs.cache-hit != 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          MF_SKIP_CORE_BUILD: "1"
+          MF_SWIFT_COMPILATION_MODE: incremental
+          MF_ENABLE_XCODE_CACHE: "1"
+        run: |
+          # Only warm if MfCoreFFI is already on disk (from cache or the warm step above).
+          if [[ -d apple/MusicFetchCore/MfCoreFFI.xcframework ]]; then
+            scripts/build-macos-app.sh
+            rm -rf "apple/build/DerivedData/Build/Products/Release/Music Fetch.app" \
+              apple/build/DerivedData/Build/Products/Release/*.dSYM
+          fi
       - name: Build
         env:
           GITHUB_TOKEN: ${{ github.token }}
           MF_SKIP_CORE_BUILD: ${{ steps.apple-core-cache.outputs.cache-hit == 'true' && '1' || '0' }}
           # PR builds use Cargo.toml's release-fast profile (opt-level=3, cgu=16, no LTO)
-          # because universal ThinLTO took 8:57 on core/ changes; main keeps full release LTO.
+          # with CARGO_INCREMENTAL=1 and Swift incremental -O + Xcode 26 CAS; pushes to main
+          # keep full release ThinLTO (cgu=1) and Swift whole-module optimization.
           MF_CORE_PROFILE: ${{ github.event_name == 'pull_request' && 'release-fast' || 'release' }}
+          CARGO_INCREMENTAL: ${{ github.event_name == 'pull_request' && '1' || '0' }}
+          MF_SWIFT_COMPILATION_MODE: ${{ github.event_name == 'pull_request' && 'incremental' || 'wholemodule' }}
+          MF_ENABLE_XCODE_CACHE: ${{ github.event_name == 'pull_request' && '1' || '0' }}
         run: |
           scripts/build-macos-app.sh
-          # Keep the Swift intermediates cache lean (dist/Music Fetch.app holds the packaged bundle).
+          # Keep the Swift cache lean (dist/Music Fetch.app holds the packaged bundle).
           rm -rf "apple/build/DerivedData/Build/Products/Release/Music Fetch.app" \
             apple/build/DerivedData/Build/Products/Release/*.dSYM
-      - name: Save Swift Release cache
+      - name: Save compiled Apple core
+        if: steps.apple-core-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            apple/MusicFetchCore/MfCoreFFI.xcframework
+            apple/MusicFetchCore/Sources/MusicFetchCore/MusicFetchCore.swift
+            apple/MusicFetchCore/rust-crates.json
+          key: apple-core-universal-v1-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**', 'core/vendor/**', 'scripts/build-core-apple.sh', 'scripts/lib/rust-env.sh') }}
+      - name: Prune incremental mfcore sessions
+        if: steps.apple-core-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || steps.apple-core-inc-arm64.outputs.cache-matched-key == '' || steps.apple-core-inc-x86_64.outputs.cache-matched-key == '')
+        run: |
+          python3 - <<'PY'
+          import pathlib, shutil
+          for target in ["aarch64-apple-darwin", "x86_64-apple-darwin"]:
+              inc = pathlib.Path("core/target") / target / "release-fast" / "incremental"
+              if not inc.is_dir(): continue
+              for crate_dir in inc.iterdir():
+                  if not crate_dir.is_dir(): continue
+                  sessions = sorted([p for p in crate_dir.iterdir() if p.is_dir() and p.name.startswith("s-")], key=lambda p: p.stat().st_mtime)
+                  for old in sessions[:-1]:
+                      shutil.rmtree(old, ignore_errors=True)
+                      lock = crate_dir / (old.name.rsplit("-", 1)[0] + ".lock")
+                      lock.unlink(missing_ok=True)
+          PY
+      - name: Save incremental mfcore cache (arm64)
+        if: steps.apple-core-cache.outputs.cache-hit != 'true' && steps.apple-core-inc-arm64.outputs.cache-hit != 'true' && (github.event_name == 'push' || steps.apple-core-inc-arm64.outputs.cache-matched-key == '')
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            core/target/aarch64-apple-darwin/release-fast/incremental
+            core/target/aarch64-apple-darwin/release-fast/.fingerprint/mfcore-*
+            core/target/aarch64-apple-darwin/release-fast/deps/libmfcore*
+            core/target/debug/uniffi-bindgen-swift
+            core/target/debug/.fingerprint/uniffi-bindgen-*
+          key: apple-core-inc-arm64-v1-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**') }}
+      - name: Save incremental mfcore cache (x86_64)
+        if: steps.apple-core-cache.outputs.cache-hit != 'true' && steps.apple-core-inc-x86_64.outputs.cache-hit != 'true' && (github.event_name == 'push' || steps.apple-core-inc-x86_64.outputs.cache-matched-key == '')
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            core/target/x86_64-apple-darwin/release-fast/incremental
+            core/target/x86_64-apple-darwin/release-fast/.fingerprint/mfcore-*
+            core/target/x86_64-apple-darwin/release-fast/deps/libmfcore*
+          key: apple-core-inc-x86_64-v1-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**') }}
+      - name: Save Swift Release CAS cache
         if: steps.macos-swift-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || steps.macos-swift-cache.outputs.cache-matched-key == '')
         uses: actions/cache/save@v6
         with:
           path: |
+            apple/build/DerivedData/CompilationCache.noindex
             apple/build/DerivedData/Build/Intermediates.noindex
             apple/build/DerivedData/Build/Products/Release
             apple/build/SourcePackages
             apple/MusicFetch.xcodeproj
-          key: macos-swift-release-v1-${{ runner.os }}-xcode26.3-${{ hashFiles('apple/**/*.swift', 'apple/project.yml', 'apple/MusicFetchCore/Package.swift') }}
-      - name: Verify signature
+          key: macos-swift-cas-v2-${{ runner.os }}-xcode26.3-${{ hashFiles('apple/**/*.swift', 'apple/project.yml', 'apple/MusicFetchCore/Package.swift') }}
+      - name: Verify signature and Release binary isolation
         run: |
           codesign --verify --deep --strict "dist/Music Fetch.app"
           codesign -dvvv -r- "dist/Music Fetch.app" 2>&1 | grep 'designated => identifier "local.musicfetch.app"'
+          # Prove Debug-only test harnesses are absent from the Release binary.
+          if nm "dist/Music Fetch.app/Contents/MacOS/Music Fetch" | grep -E 'DemoSessionHost|ToolbarGeometry|prepareDemoModel|DemoRootHostView|DemoSettingsHostView'; then
+            echo "error: Debug-only screenshot harness symbols leaked into Release binary" >&2
+            exit 1
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: macos-app
