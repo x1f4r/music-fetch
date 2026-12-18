@@ -11,6 +11,7 @@ import XCTest
 /// Output names: `<state>__<variant>.png` and `<state>__<variant>.json` (or
 /// `shot__<state>__<variant>__` / `geom__<state>__<variant>__` attachments when run
 /// without direct output configured).
+// Warm Rust+Swift CI proof probe (reverted before final clean commit).
 final class ScreenshotTests: XCTestCase {
     struct Variant {
         var name: String
