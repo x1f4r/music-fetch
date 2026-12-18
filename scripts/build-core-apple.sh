@@ -99,7 +99,9 @@ elif [[ "$PROFILE" != "debug" ]]; then
   cargo_profile_args=(--profile "$PROFILE")
 fi
 cargo_net_args=(--locked)
-if [[ -z "${CARGO_NET_OFFLINE:-}" ]] && (cd "$CORE_DIR" && cargo metadata --format-version 1 --locked --offline >/dev/null 2>&1); then
+if [[ "${CARGO_NET_OFFLINE:-}" == "true" || "${CARGO_NET_OFFLINE:-}" == "1" ]]; then
+  cargo_net_args=(--locked --offline)
+elif [[ -z "${CARGO_NET_OFFLINE:-}" ]] && (cd "$CORE_DIR" && cargo metadata --format-version 1 --locked --offline >/dev/null 2>&1); then
   cargo_net_args=(--locked --offline)
 fi
 rustc_extra_args=(--print native-static-libs)
@@ -191,10 +193,23 @@ done
 # 3. Swift bindings, C header and module map.
 log "Generating Swift bindings"
 BINDGEN="$CORE_DIR/target/debug/uniffi-bindgen-swift"
-(
-  cd "$CORE_DIR"
-  cargo build "${cargo_net_args[@]}" --quiet -p uniffi-bindgen --bin uniffi-bindgen-swift
-)
+BINDGEN_SHA_FILE="$CORE_DIR/target/debug/.uniffi-bindgen-swift.sha"
+bindgen_sha="$(
+  {
+    shasum -a 256 "$CORE_DIR/Cargo.lock" "$CORE_DIR/rust-toolchain.toml" "$CORE_DIR/crates/uniffi-bindgen/Cargo.toml"
+    find "$CORE_DIR/crates/uniffi-bindgen/src" -type f | sort | xargs shasum -a 256
+  } | shasum -a 256 | cut -d ' ' -f 1
+)"
+if [[ -x "$BINDGEN" && -f "$BINDGEN_SHA_FILE" && "$(cat "$BINDGEN_SHA_FILE")" == "$bindgen_sha" ]]; then
+  log "Using cached uniffi-bindgen-swift"
+else
+  (
+    cd "$CORE_DIR"
+    cargo build "${cargo_net_args[@]}" --quiet -p uniffi-bindgen --bin uniffi-bindgen-swift
+  )
+  mkdir -p "$(dirname "$BINDGEN_SHA_FILE")"
+  printf '%s\n' "$bindgen_sha" >"$BINDGEN_SHA_FILE"
+fi
 
 GEN_DIR="$STAGE_DIR/generated"
 rm -rf "$GEN_DIR"

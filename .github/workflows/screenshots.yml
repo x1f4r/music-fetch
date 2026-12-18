@@ -108,9 +108,8 @@ jobs:
             apple/MusicFetchCore/Sources/MusicFetchCore/MusicFetchCore.swift
             apple/MusicFetchCore/rust-crates.json
           key: apple-core-universal-v1-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**', 'core/vendor/**', 'scripts/build-core-apple.sh', 'scripts/lib/rust-env.sh') }}
-          restore-keys: apple-core-universal-v1-
       - name: Restore Apple core cache timestamps
-        if: steps.apple-core-cache.outputs.cache-matched-key != ''
+        if: steps.apple-core-cache.outputs.cache-hit == 'true'
         run: |
           ts="$(git log -1 --format=%ct -- core scripts/build-core-apple.sh scripts/lib/rust-env.sh)"
           python3 -c '
@@ -129,24 +128,34 @@ jobs:
         if: steps.apple-core-cache.outputs.cache-hit != 'true'
         with:
           targets: "aarch64-apple-darwin"
-      - uses: Swatinem/rust-cache@v2
-        if: steps.apple-core-cache.outputs.cache-hit != 'true'
-        with:
-          workspaces: core
-          shared-key: apple-macos-v2
-          save-if: "false"
-      - name: Restore incremental mfcore cache (arm64)
+      - name: Restore arm64 release-fast Rust cache
+        id: apple-core-arm64-fast
         if: steps.apple-core-cache.outputs.cache-hit != 'true'
         uses: actions/cache/restore@v6
         with:
           path: |
+            core/target/aarch64-apple-darwin/release-fast/deps
+            core/target/aarch64-apple-darwin/release-fast/build
+            core/target/aarch64-apple-darwin/release-fast/.fingerprint
             core/target/aarch64-apple-darwin/release-fast/incremental
-            core/target/aarch64-apple-darwin/release-fast/.fingerprint/mfcore-*
-            core/target/aarch64-apple-darwin/release-fast/deps/libmfcore*
+            core/target/release-fast/deps
+            core/target/release-fast/build
+            core/target/release-fast/.fingerprint
             core/target/debug/uniffi-bindgen-swift
-            core/target/debug/.fingerprint/uniffi-bindgen-*
-          key: apple-core-inc-arm64-v2-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**') }}
-          restore-keys: apple-core-inc-arm64-v2-
+            core/target/debug/.uniffi-bindgen-swift.sha
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/src
+          key: apple-core-arm64-fast-v1-${{ hashFiles('core/Cargo.lock', 'core/rust-toolchain.toml') }}-${{ hashFiles('core/Cargo.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**', 'core/vendor/**') }}
+          restore-keys: |
+            apple-core-arm64-fast-v1-${{ hashFiles('core/Cargo.lock', 'core/rust-toolchain.toml') }}-
+            apple-core-arm64-fast-v1-
+      - uses: Swatinem/rust-cache@v2
+        if: steps.apple-core-cache.outputs.cache-hit != 'true' && steps.apple-core-arm64-fast.outputs.cache-matched-key == ''
+        with:
+          workspaces: core
+          shared-key: apple-macos-v2
+          save-if: "false"
       - name: Restore precompiled MusicFetchCore Swift module
         id: swift-core-cache
         uses: actions/cache/restore@v6
@@ -158,32 +167,6 @@ jobs:
             apple/MusicFetchCore/Prebuilt/stamp
           key: musicfetchcore-swift-v1-${{ matrix.swift_core_key }}-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/crates/mfcore/**', 'scripts/build-swift-core.sh') }}
           restore-keys: musicfetchcore-swift-v1-${{ matrix.swift_core_key }}-
-      - name: Build Apple core (arm64 fallback on core/ changes)
-        if: steps.apple-core-cache.outputs.cache-hit != 'true'
-        env:
-          MF_CORE_PROFILE: release-fast
-          CARGO_INCREMENTAL: "1"
-        run: scripts/build-core-apple.sh --profile release-fast --archs arm64 --skip-xcframework
-      - name: Prepare precompiled MusicFetchCore Swift module
-        if: steps.apple-core-cache.outputs.cache-hit == 'true'
-        run: |
-          if [[ "${{ steps.swift-core-cache.outputs.cache-hit }}" == "true" && -f apple/MusicFetchCore/Prebuilt/libMusicFetchCore.a ]]; then
-            src_lib="$(find apple/MusicFetchCore/MfCoreFFI.xcframework -maxdepth 2 -name libmfcore.a | head -n 1)"
-            rm -f apple/MusicFetchCore/Prebuilt/libmfcore.a
-            cp -cp "$src_lib" apple/MusicFetchCore/Prebuilt/libmfcore.a 2>/dev/null || cp -p "$src_lib" apple/MusicFetchCore/Prebuilt/libmfcore.a
-          else
-            scripts/build-swift-core.sh --archs arm64
-          fi
-      - name: Save precompiled MusicFetchCore Swift module
-        if: matrix.os == 'macos-15' && steps.swift-core-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || steps.swift-core-cache.outputs.cache-matched-key == '')
-        uses: actions/cache/save@v6
-        with:
-          path: |
-            apple/MusicFetchCore/Prebuilt/Headers
-            apple/MusicFetchCore/Prebuilt/Modules
-            apple/MusicFetchCore/Prebuilt/libMusicFetchCore.a
-            apple/MusicFetchCore/Prebuilt/stamp
-          key: musicfetchcore-swift-v1-${{ matrix.swift_core_key }}-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/crates/mfcore/**', 'scripts/build-swift-core.sh') }}
       - name: Restore Swift CompilationCache
         id: cas-cache
         uses: actions/cache/restore@v6
@@ -192,34 +175,36 @@ jobs:
           key: screenshots-cas-v8-${{ matrix.os }}-${{ hashFiles('apple/project.yml', 'apple/MusicFetch/**', 'apple/MusicFetchTests/**', 'apple/MusicFetchUITests/**', 'core/Cargo.lock', 'core/crates/mfcore/**') }}
           restore-keys: |
             screenshots-cas-v8-${{ matrix.os }}-
-      # The runners start at 1024 x 768; the windows need 1440 x 760 and no Dock over them.
-      - name: Prepare Xcode project, UI automation, and display
+      # Overlap tools/display setup with arm64 core fallback rebuild when core/ changed.
+      - name: Prepare core, Xcode project, UI automation, and display
+        env:
+          MF_CORE_PROFILE: release-fast
+          CARGO_INCREMENTAL: "1"
+          CARGO_NET_OFFLINE: ${{ startsWith(steps.apple-core-arm64-fast.outputs.cache-matched-key, format('apple-core-arm64-fast-v1-{0}-', hashFiles('core/Cargo.lock', 'core/rust-toolchain.toml'))) && 'true' || '' }}
         run: |
           set -euo pipefail
           xcodebuild -version
           sw_vers
-          mkdir -p /tmp/mf-tools
-          if ! command -v xcodegen >/dev/null; then
-            curl -sSfL -o /tmp/xcodegen.zip \
-              https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
-            echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  /tmp/xcodegen.zip" | shasum -a 256 -c -
-            unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen-pkg
-            rm -f /tmp/xcodegen.zip
-            echo "/tmp/xcodegen-pkg/xcodegen/bin" >> "$GITHUB_PATH"
-            PATH="/tmp/xcodegen-pkg/xcodegen/bin:$PATH"
-          fi
-          if ! command -v displayplacer >/dev/null; then
-            curl -sSfL -o /tmp/mf-tools/displayplacer \
-              https://github.com/jakehilborn/displayplacer/releases/download/v1.4.0/displayplacer-apple-v140
-            echo "0572c3d2918e47c7e0b9d7723907864e2ea2b53b9d3b02379769fffcf44f7ea0  /tmp/mf-tools/displayplacer" | shasum -a 256 -c -
-            chmod +x /tmp/mf-tools/displayplacer
-            echo "/tmp/mf-tools" >> "$GITHUB_PATH"
-            PATH="/tmp/mf-tools:$PATH"
-          fi
-          xcodegen generate --spec apple/project.yml --use-cache --quiet
-          sudo automationmodetool enable-automationmode-without-authentication || true
-          displayplacer list > display.txt 2>&1 || true
-          python3 - <<'PY'
+          (
+            set -euo pipefail
+            mkdir -p /tmp/mf-tools
+            if ! command -v xcodegen >/dev/null; then
+              curl -sSfL -o /tmp/xcodegen.zip \
+                https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+              echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  /tmp/xcodegen.zip" | shasum -a 256 -c -
+              unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen-pkg
+              rm -f /tmp/xcodegen.zip
+            fi
+            if ! command -v displayplacer >/dev/null; then
+              curl -sSfL -o /tmp/mf-tools/displayplacer \
+                https://github.com/jakehilborn/displayplacer/releases/download/v1.4.0/displayplacer-apple-v140
+              echo "0572c3d2918e47c7e0b9d7723907864e2ea2b53b9d3b02379769fffcf44f7ea0  /tmp/mf-tools/displayplacer" | shasum -a 256 -c -
+              chmod +x /tmp/mf-tools/displayplacer
+            fi
+            PATH="/tmp/xcodegen-pkg/xcodegen/bin:/tmp/mf-tools:$PATH"
+            sudo automationmodetool enable-automationmode-without-authentication || true
+            displayplacer list > display.txt 2>&1 || true
+            python3 -c '
           import re, subprocess
           text = open("display.txt").read()
           print(text[:3000])
@@ -235,12 +220,39 @@ jobs:
               arg = f"id:{screen.group(1)} res:{w}x{h} hz:{hz} color_depth:{depth} enabled:true scaling:off origin:(0,0) degree:0"
               print("displayplacer", arg)
               subprocess.run(["displayplacer", arg])
-          PY
-          defaults write com.apple.dock autohide -bool true && killall Dock || true
-          for _ in $(seq 30); do
-            pgrep -x Dock >/dev/null && break
-            sleep 0.1
-          done
+          '
+            defaults write com.apple.dock autohide -bool true && killall Dock || true
+            for _ in $(seq 30); do
+              pgrep -x Dock >/dev/null && break
+              sleep 0.1
+            done
+          ) &
+          tools_pid=$!
+
+          if [[ "${{ steps.apple-core-cache.outputs.cache-hit }}" != "true" ]]; then
+            scripts/build-core-apple.sh --profile release-fast --archs arm64 --skip-xcframework
+          elif [[ "${{ steps.swift-core-cache.outputs.cache-hit }}" == "true" && -f apple/MusicFetchCore/Prebuilt/libMusicFetchCore.a ]]; then
+            src_lib="$(find apple/MusicFetchCore/MfCoreFFI.xcframework -maxdepth 2 -name libmfcore.a | head -n 1)"
+            rm -f apple/MusicFetchCore/Prebuilt/libmfcore.a
+            cp -cp "$src_lib" apple/MusicFetchCore/Prebuilt/libmfcore.a 2>/dev/null || cp -p "$src_lib" apple/MusicFetchCore/Prebuilt/libmfcore.a
+          else
+            scripts/build-swift-core.sh --archs arm64
+          fi
+
+          wait "$tools_pid"
+          [[ -d /tmp/xcodegen-pkg/xcodegen/bin ]] && echo "/tmp/xcodegen-pkg/xcodegen/bin" >> "$GITHUB_PATH" && PATH="/tmp/xcodegen-pkg/xcodegen/bin:$PATH"
+          [[ -d /tmp/mf-tools ]] && echo "/tmp/mf-tools" >> "$GITHUB_PATH" && PATH="/tmp/mf-tools:$PATH"
+          xcodegen generate --spec apple/project.yml --use-cache --quiet
+      - name: Save precompiled MusicFetchCore Swift module
+        if: matrix.os == 'macos-15' && steps.swift-core-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || steps.swift-core-cache.outputs.cache-matched-key == '')
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            apple/MusicFetchCore/Prebuilt/Headers
+            apple/MusicFetchCore/Prebuilt/Modules
+            apple/MusicFetchCore/Prebuilt/libMusicFetchCore.a
+            apple/MusicFetchCore/Prebuilt/stamp
+          key: musicfetchcore-swift-v1-${{ matrix.swift_core_key }}-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/crates/mfcore/**', 'scripts/build-swift-core.sh') }}
       - name: Unit tests and screenshots
         run: |
           rm -rf build/shots
