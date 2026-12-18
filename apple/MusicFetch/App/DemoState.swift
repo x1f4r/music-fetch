@@ -688,15 +688,10 @@ final class DemoSessionHost {
         previous.exportError = nil
 
         let variantKey = "\(width)x\(height)-\(dark ? 1 : 0)-\(inspector ? 1 : 0)"
-        let remountRoot: Bool
-        if #available(macOS 26, *) {
-            // Keep NavigationSplitView mounted within a variant on macOS 26 to avoid
-            // tearing down Liquid Glass toolbar platters 72 times; remount cleanly on
-            // variant boundaries (size, appearance, inspector).
-            remountRoot = lastVariantKey != variantKey
-        } else {
-            remountRoot = true
-        }
+        // Keep NavigationSplitView mounted within each variant to avoid tearing down
+        // AppKit's split view and toolbar 72 times; remount cleanly on variant boundaries
+        // (size, appearance, inspector) so both macOS 15 and macOS 26 reset inspector state.
+        let remountRoot = lastVariantKey != variantKey
         lastVariantKey = variantKey
 
         // On macOS 15, destroying NavigationSplitView via .id(rootID) while LibraryView's
@@ -783,13 +778,27 @@ final class DemoSessionHost {
         // Populate engine, library and model state off-screen before SwiftUI mounts `next`
         // so the window renders directly into the settled state in a single pass.
         await next.prepareDemoModel()
+        // On macOS 15, mounting a fresh NavigationSplitView directly onto `.library`
+        // (`.searchable(placement: .toolbar)`) crashes AppKit's toolbar setup; mount
+        // `.listen` first if remounting, then transition to `.library`.
+        let deferredLibrary = remountRoot && next.route == .library
+        let savedRoute = next.route
+        let savedLibraryPath = next.libraryPath
+        if deferredLibrary {
+            next.route = .listen
+            next.libraryPath = []
+        }
         app = next
         generation += 1
         if remountRoot {
             rootID += 1
-            if state == "melodyPrompt" || state == "providers" || state == "providers-custom" || state == "lyrics" {
+            if deferredLibrary || state == "melodyPrompt" || state == "providers" || state == "providers-custom" || state == "lyrics" {
                 CATransaction.flush()
                 try? await Task.sleep(for: .milliseconds(16))
+            }
+            if deferredLibrary {
+                next.route = savedRoute
+                next.libraryPath = savedLibraryPath
             }
         }
         let targetWindow = await demo.presentOverlayIfNeeded(on: next, mainWindow: mainWindow)

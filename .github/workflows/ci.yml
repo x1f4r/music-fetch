@@ -64,6 +64,33 @@ jobs:
           workspaces: core
           shared-key: core-linux-v2
           cache-workspace-crates: true
+      - name: Cache compiled workspace test binaries
+        uses: actions/cache@v6
+        with:
+          path: |
+            core/target/debug/deps/mfcore-*
+            core/target/debug/deps/libmfcore*
+            core/target/debug/deps/mf-*
+            core/target/debug/deps/libmf_*
+            core/target/debug/deps/engine-*
+            core/target/debug/deps/stub-*
+            core/target/debug/deps/shazam_state-*
+            core/target/debug/deps/links_live-*
+            core/target/debug/deps/wasm_*
+            core/target/debug/deps/api-*
+            core/target/debug/deps/hum_parity-*
+            core/target/debug/deps/types-*
+            core/target/debug/deps/mfcore_wasm-*
+            core/target/debug/deps/libmfcore_wasm*
+            core/target/debug/deps/uniffi_bindgen*
+            core/target/debug/deps/libopus_decoder*
+            core/target/debug/mf
+            core/target/debug/.fingerprint/mfcore-*
+            core/target/debug/.fingerprint/mf-cli-*
+            core/target/debug/.fingerprint/mfcore-wasm-*
+            core/target/debug/.fingerprint/uniffi-bindgen-*
+            core/target/debug/.fingerprint/opus-decoder-*
+          key: core-linux-tests-v1-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/**', 'core/vendor/**') }}
       - name: Configure fast linker
         run: |
           if [[ -x /usr/lib/llvm-18/bin/ld.lld ]]; then
@@ -78,7 +105,21 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Tests (workspace)
         working-directory: core
-        run: cargo test --workspace
+        run: |
+          set -euo pipefail
+          cargo test --workspace --no-run
+          cargo test -p mfcore --lib &
+          p_lib=$!
+          cargo test -p mfcore --tests &
+          p_int=$!
+          cargo test --workspace --exclude mfcore &
+          p_rest=$!
+          rc=0
+          wait "$p_lib" || rc=1
+          wait "$p_int" || rc=1
+          wait "$p_rest" || rc=1
+          cargo test --workspace --doc || rc=1
+          exit "$rc"
 
   core-subsets:
     name: Engine (Rust feature subsets)
