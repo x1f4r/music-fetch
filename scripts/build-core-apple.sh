@@ -324,30 +324,37 @@ fi
 if ((${#TARGETS[@]} == 2)); then
   licenses_tmp="$STAGE_DIR/rust-crates.json.tmp"
   licenses_out="$PACKAGE_DIR/rust-crates.json"
-  for target in "${TARGETS[@]}"; do
-    (
-      cd "$CORE_DIR"
-      cargo metadata --format-version 1 --locked --filter-platform "$target"
-    ) | jq '
-      . as $m
-      | ($m.resolve.nodes
-          | map({key: .id, value: [.deps[] | select(any(.dep_kinds[]; .kind == null)) | .pkg]})
-          | from_entries) as $graph
-      | ($m.packages[] | select(.name == "mfcore") | .id) as $root
-      | {seen: {}, queue: [$root]}
-      | until(.queue | length == 0;
-          .queue[0] as $id
-          | .queue |= .[1:]
-          | if .seen[$id] then . else (.seen[$id] = true | .queue += ($graph[$id] // [])) end)
-      | (.seen | keys) as $ids
-      | [$m.packages[] | select(.id as $id | $ids | index($id)) | select(.name != "mfcore")
-          | {name, version, license}]' || die "listing the engine crates failed"
-  done | jq -s 'add | unique_by(.name + " " + .version) | sort_by(.name)' >"$licenses_tmp" ||
-    die "listing the engine crates failed"
-  if cmp -s "$licenses_tmp" "$licenses_out"; then
-    rm -f "$licenses_tmp"
+  licenses_sha_file="$PACKAGE_DIR/.rust-crates.sha"
+  licenses_sha="$(shasum -a 256 "$CORE_DIR/Cargo.lock" "$CORE_DIR/Cargo.toml" "$CORE_DIR/crates/mfcore/Cargo.toml" | shasum -a 256 | cut -d ' ' -f 1)"
+  if [[ -f "$licenses_out" && -f "$licenses_sha_file" && "$(cat "$licenses_sha_file")" == "$licenses_sha" ]]; then
+    log "Crate licenses unchanged"
   else
-    mv "$licenses_tmp" "$licenses_out"
+    for target in "${TARGETS[@]}"; do
+      (
+        cd "$CORE_DIR"
+        cargo metadata "${cargo_net_args[@]}" --format-version 1 --filter-platform "$target"
+      ) | jq '
+        . as $m
+        | ($m.resolve.nodes
+            | map({key: .id, value: [.deps[] | select(any(.dep_kinds[]; .kind == null)) | .pkg]})
+            | from_entries) as $graph
+        | ($m.packages[] | select(.name == "mfcore") | .id) as $root
+        | {seen: {}, queue: [$root]}
+        | until(.queue | length == 0;
+            .queue[0] as $id
+            | .queue |= .[1:]
+            | if .seen[$id] then . else (.seen[$id] = true | .queue += ($graph[$id] // [])) end)
+        | (.seen | keys) as $ids
+        | [$m.packages[] | select(.id as $id | $ids | index($id)) | select(.name != "mfcore")
+            | {name, version, license}]' || die "listing the engine crates failed"
+    done | jq -s 'add | unique_by(.name + " " + .version) | sort_by(.name)' >"$licenses_tmp" ||
+      die "listing the engine crates failed"
+    if cmp -s "$licenses_tmp" "$licenses_out"; then
+      rm -f "$licenses_tmp"
+    else
+      mv "$licenses_tmp" "$licenses_out"
+    fi
+    printf '%s\n' "$licenses_sha" >"$licenses_sha_file"
   fi
 fi
 

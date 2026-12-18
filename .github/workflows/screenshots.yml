@@ -144,12 +144,11 @@ jobs:
             core/target/debug/uniffi-bindgen-swift
             core/target/debug/.uniffi-bindgen-swift.sha
             ~/.cargo/registry/index
-            ~/.cargo/registry/cache
             ~/.cargo/registry/src
-          key: apple-core-arm64-fast-v1-${{ hashFiles('core/Cargo.lock', 'core/rust-toolchain.toml') }}-${{ hashFiles('core/Cargo.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**', 'core/vendor/**') }}
+          key: apple-core-arm64-fast-v2-${{ hashFiles('core/Cargo.lock', 'core/rust-toolchain.toml') }}-${{ hashFiles('core/Cargo.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**', 'core/vendor/**') }}
           restore-keys: |
-            apple-core-arm64-fast-v1-${{ hashFiles('core/Cargo.lock', 'core/rust-toolchain.toml') }}-
-            apple-core-arm64-fast-v1-
+            apple-core-arm64-fast-v2-${{ hashFiles('core/Cargo.lock', 'core/rust-toolchain.toml') }}-
+            apple-core-arm64-fast-v2-
       - uses: Swatinem/rust-cache@v2
         if: steps.apple-core-cache.outputs.cache-hit != 'true' && steps.apple-core-arm64-fast.outputs.cache-matched-key == ''
         with:
@@ -180,7 +179,7 @@ jobs:
         env:
           MF_CORE_PROFILE: release-fast
           CARGO_INCREMENTAL: "1"
-          CARGO_NET_OFFLINE: ${{ startsWith(steps.apple-core-arm64-fast.outputs.cache-matched-key, format('apple-core-arm64-fast-v1-{0}-', hashFiles('core/Cargo.lock', 'core/rust-toolchain.toml'))) && 'true' || 'false' }}
+          CARGO_NET_OFFLINE: ${{ startsWith(steps.apple-core-arm64-fast.outputs.cache-matched-key, format('apple-core-arm64-fast-v2-{0}-', hashFiles('core/Cargo.lock', 'core/rust-toolchain.toml'))) && 'true' || 'false' }}
         run: |
           set -euo pipefail
           xcodebuild -version

@@ -103,7 +103,14 @@ for arch in "${ARCH_LIST[@]}"; do
   esac
 done
 
-swift_ver="$(xcrun swiftc --version 2>&1 | tr '\n' ' ')"
+dev_dir="${DEVELOPER_DIR:-$(xcode-select -p 2>/dev/null || true)}"
+if [[ -n "$dev_dir" && -f "$dev_dir/../version.plist" ]]; then
+  xcode_ver="$(plutil -extract CFBundleShortVersionString raw "$dev_dir/../version.plist" 2>/dev/null || true)"
+  xcode_build="$(plutil -extract ProductBuildVersion raw "$dev_dir/../version.plist" 2>/dev/null || true)"
+  swift_ver="xcode-${xcode_ver}-${xcode_build}"
+else
+  swift_ver="$(xcrun swiftc --version 2>&1 | tr '\n' ' ')"
+fi
 stamp="$(
   {
     shasum -a 256 "$SWIFT_FILE" "$PREBUILT/Headers/MfCoreFFI.h" "$PREBUILT/Headers/module.modulemap" | cut -d ' ' -f 1
