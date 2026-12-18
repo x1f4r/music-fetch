@@ -277,6 +277,24 @@ nonisolated struct DemoState: Sendable {
         }
     }
 
+    /// True once WindowServer has composited `window` on screen at full opacity.
+    @MainActor
+    static func isWindowCompositedOnScreen(_ window: NSWindow) -> Bool {
+        guard window.isVisible, window.alphaValue >= 0.99, window.windowNumber > 0 else { return false }
+        let targetID = window.windowNumber
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else {
+            return true
+        }
+        for info in list {
+            if let num = info[kCGWindowNumber as String] as? Int, num == targetID {
+                let onScreen = (info[kCGWindowIsOnscreen as String] as? Bool) ?? true
+                let alpha = (info[kCGWindowAlpha as String] as? Double) ?? 1.0
+                return onScreen && alpha >= 0.99
+            }
+        }
+        return false
+    }
+
     /// Waits for UI overlays (sheets/alerts) attached to `mainWindow`.
     @MainActor
     func waitForOverlayCondition(_ app: AppModel, mainWindow: NSWindow?) async {
@@ -284,11 +302,17 @@ nonisolated struct DemoState: Sendable {
         case "lyrics":
             await Self.waitUntil {
                 app.lyricSearch?.isSearching == false && !(app.lyricSearch?.results.isEmpty ?? true)
-                    && (offscreen || mainWindow?.attachedSheet != nil)
+                    && (offscreen || mainWindow?.attachedSheet.map(Self.isWindowCompositedOnScreen) == true)
             }
         case "providers", "providers-custom", "melodyPrompt":
             if !offscreen, let mainWindow {
-                await Self.waitUntil { mainWindow.attachedSheet != nil }
+                await Self.waitUntil {
+                    guard let sheet = mainWindow.attachedSheet else { return false }
+                    sheet.animationBehavior = .none
+                    sheet.layoutIfNeeded()
+                    sheet.displayIfNeeded()
+                    return Self.isWindowCompositedOnScreen(sheet)
+                }
             }
         default:
             break
@@ -379,7 +403,14 @@ nonisolated struct DemoState: Sendable {
         for iter in 0..<80 {
             lastSettleIters = iter + 1
             window.layoutIfNeeded()
-            if let sheet = window.attachedSheet { sheet.layoutIfNeeded() }
+            window.displayIfNeeded()
+            var sheetReady = true
+            if let sheet = window.attachedSheet {
+                sheet.animationBehavior = .none
+                sheet.layoutIfNeeded()
+                sheet.displayIfNeeded()
+                sheetReady = Self.isWindowCompositedOnScreen(sheet) && !sheet.viewsNeedDisplay
+            }
             NSApp.updateWindows()
 
             let sizeOK: Bool
@@ -395,13 +426,13 @@ nonisolated struct DemoState: Sendable {
 
             var sig = "\(Int(window.frame.width))x\(Int(window.frame.height))"
             if let sheet = window.attachedSheet {
-                sig += "|S:\(Int(sheet.frame.minX)),\(Int(sheet.frame.minY)),\(Int(sheet.frame.width))x\(Int(sheet.frame.height))"
+                sig += "|S:\(Int(sheet.frame.minX)),\(Int(sheet.frame.minY)),\(Int(sheet.frame.width))x\(Int(sheet.frame.height)):\(Int(sheet.alphaValue * 100))"
             }
             #if DEBUG
             sig += "|T:" + ToolbarGeometry(window: window).signature
             #endif
 
-            if sizeOK && flushed && sig == lastSignature {
+            if sizeOK && sheetReady && flushed && sig == lastSignature {
                 return
             }
             CATransaction.flush()
@@ -802,9 +833,10 @@ final class DemoSessionHost {
             next.libraryPath = []
         }
         app = next
+        let expectsOverlay = state == "melodyPrompt" || state == "providers" || state == "providers-custom" || state == "lyrics"
         if remountRoot {
             rootID += 1
-            if deferredLibrary || state == "melodyPrompt" || state == "providers" || state == "providers-custom" || state == "lyrics" {
+            if deferredLibrary || expectsOverlay {
                 CATransaction.flush()
                 try? await Task.sleep(for: .milliseconds(16))
             }
@@ -812,11 +844,18 @@ final class DemoSessionHost {
                 next.route = savedRoute
                 next.libraryPath = savedLibraryPath
             }
+        } else if expectsOverlay {
+            // Let SwiftUI re-bind RootView's .alert/.sheet modifiers to `next` before presenting.
+            CATransaction.flush()
+            await Task.yield()
         }
         let targetWindow = await demo.presentOverlayIfNeeded(on: next, mainWindow: mainWindow)
         await demo.waitForOverlayCondition(next, mainWindow: mainWindow)
         if let targetWindow {
             await DemoState.settleWindow(targetWindow, expectedSize: targetWindow === mainWindow ? demo.windowSize : nil)
+        }
+        if expectsOverlay, let mainWindow, mainWindow.attachedSheet.map(DemoState.isWindowCompositedOnScreen) != true {
+            return Ready(seq: request.seq, isSettings: isSettings, timedOut: true)
         }
         next.demoReady = true
 
