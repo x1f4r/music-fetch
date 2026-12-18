@@ -327,13 +327,17 @@ nonisolated struct DemoState: Sendable {
         }
     }
 
+    @MainActor
+    static var lastSettleIters = 0
+
     /// Waits until layout, window size, sheet frames and toolbar geometry have stopped
     /// changing across consecutive flushed frames.
     @MainActor
     static func settleWindow(_ window: NSWindow, expectedSize: CGSize?) async {
         var lastSignature = ""
         var stableFrames = 0
-        for _ in 0..<80 {
+        for iter in 0..<80 {
+            lastSettleIters = iter + 1
             window.layoutIfNeeded()
             if let sheet = window.attachedSheet { sheet.layoutIfNeeded() }
             CATransaction.flush()
@@ -406,10 +410,14 @@ final class DemoSessionHost {
     struct Ready: Encodable, Sendable {
         var seq: Int
         var isSettings: Bool
-        var timedOut: Bool
+        var timedOut: Bool?
         var windowFrame: RectPayload?
         var violations: [String]?
         var geometryBase64: String?
+        var teardownMs: Int?
+        var startMs: Int?
+        var geomMs: Int?
+        var settleIters: Int?
     }
 
     nonisolated static let token: String? = {
@@ -626,6 +634,7 @@ final class DemoSessionHost {
     }
 
     private func handle(_ request: Request) async -> Ready {
+        let t0 = ContinuousClock.now
         let state = request.state ?? "idle"
         let variantName = request.variant ?? "1180-light"
         let width = request.width ?? 1180
@@ -730,6 +739,8 @@ final class DemoSessionHost {
         }
 
         // 3. Build a brand-new AppModel; remount RootView when required, otherwise start directly.
+        let t1 = ContinuousClock.now
+        DemoState.lastSettleIters = 0
         var demo = DemoState(name: state)
         demo.windowSize = CGSize(width: width, height: height)
         demo.appearance = dark ? "dark" : "light"
@@ -778,6 +789,7 @@ final class DemoSessionHost {
             )
         }
 
+        let t2 = ContinuousClock.now
         var violations: [String]?
         var geometryBase64: String?
         if request.checkGeometry == true, !isSettings, let mainWindow {
@@ -794,6 +806,8 @@ final class DemoSessionHost {
                 geometryBase64 = json.base64EncodedString()
             }
         }
+        let t3 = ContinuousClock.now
+        let ms: (Duration) -> Int = { Int($0.components.seconds * 1000 + $0.components.attoseconds / 1_000_000_000_000_000) }
 
         return Ready(
             seq: request.seq,
@@ -801,7 +815,11 @@ final class DemoSessionHost {
             timedOut: !next.demoReady,
             windowFrame: framePayload,
             violations: violations,
-            geometryBase64: geometryBase64
+            geometryBase64: geometryBase64,
+            teardownMs: ms(t1 - t0),
+            startMs: ms(t2 - t1),
+            geomMs: ms(t3 - t2),
+            settleIters: DemoState.lastSettleIters
         )
     }
 

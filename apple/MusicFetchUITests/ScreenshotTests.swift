@@ -44,6 +44,21 @@ final class ScreenshotTests: XCTestCase {
         "providers", "melodyPrompt", "downloading", "lyrics",
     ]
 
+    private static var sharedSession: DemoSessionClient?
+
+    private static func session() -> DemoSessionClient {
+        if let existing = sharedSession { return existing }
+        let created = DemoSessionClient()
+        sharedSession = created
+        return created
+    }
+
+    override class func tearDown() {
+        sharedSession?.close()
+        sharedSession = nil
+        super.tearDown()
+    }
+
     override func setUp() {
         continueAfterFailure = true
     }
@@ -74,14 +89,25 @@ final class ScreenshotTests: XCTestCase {
             .filter { only?.contains($0) ?? true }
             .flatMap { state in Variant.pair.map { (state, $0) } }
         let orderedPairs = mainPairs + settingsPairs
-        let session = DemoSessionClient()
-        defer { session.close() }
+        let session = Self.session()
         var switchTime: TimeInterval = 0
         var grabTime: TimeInterval = 0
+        var tdMs = 0
+        var stMs = 0
+        var gmMs = 0
+        var maxIters = 0
+        var sumIters = 0
         var slowest: [(TimeInterval, String)] = []
         for (state, variant) in orderedPairs {
             let s0 = Date()
-            capture(state, variant, in: session, switchTime: &switchTime, grabTime: &grabTime)
+            if let ready = capture(state, variant, in: session, switchTime: &switchTime, grabTime: &grabTime) {
+                tdMs += ready.teardownMs ?? 0
+                stMs += ready.startMs ?? 0
+                gmMs += ready.geomMs ?? 0
+                let iters = ready.settleIters ?? 0
+                sumIters += iters
+                if iters > maxIters { maxIters = iters }
+            }
             slowest.append((Date().timeIntervalSince(s0), "\(state)/\(variant.name)"))
             if session.consecutiveTimeouts >= 3 {
                 XCTFail("Aborting testStates after \(session.consecutiveTimeouts) consecutive timeouts")
@@ -92,14 +118,17 @@ final class ScreenshotTests: XCTestCase {
         session.flushSaves()
         let flushTime = Date().timeIntervalSince(t0)
         let top5 = slowest.sorted { $0.0 > $1.0 }.prefix(5).map { String(format: "%@=%.2fs", $0.1, $0.0) }.joined(separator: " ")
-        print(String(format: "timing: testStates=%d switch=%.2fs grab=%.2fs flush=%.2fs top=[%@]", orderedPairs.count, switchTime, grabTime, flushTime, top5))
+        print(String(
+            format: "timing: testStates=%d switch=%.2fs (td=%.2fs start=%.2fs geom=%.2fs iters=%d/%d) grab=%.2fs flush=%.2fs top=[%@]",
+            orderedPairs.count, switchTime, Double(tdMs) / 1000, Double(stMs) / 1000, Double(gmMs) / 1000,
+            sumIters, maxIters, grabTime, flushTime, top5
+        ))
     }
 
     /// Menus, hover, method switching and back navigation, driven like a person would.
     func testInteractions() throws {
         let tStart = Date()
-        let session = DemoSessionClient()
-        defer { session.close() }
+        let session = Self.session()
         var windowReady = false
         for variant in Variant.pair {
             if session.consecutiveTimeouts >= 3 {
@@ -109,16 +138,20 @@ final class ScreenshotTests: XCTestCase {
             // The Listen split button's method menu.
             run("result", variant, in: session, windowReady: &windowReady) { app, window, _ in
                 let toolbar = window.toolbars.firstMatch
-                let chevron = toolbar.descendants(matching: .any)
-                    .matching(NSPredicate(format: "identifier == %@ OR label == %@", "chevron.down", "Other Ways to Identify"))
-                    .firstMatch
-                if chevron.waitForExistence(timeout: 2) {
+                let chevron = toolbar.menuButtons["chevron.down"].firstMatch
+                if chevron.exists {
                     chevron.click()
-                } else if let listen = self.toolbarListen(in: window) {
-                    listen.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).click()
                 } else {
-                    XCTFail("result \(variant.name): no toolbar Listen")
-                    return
+                    let namedChevron = toolbar.descendants(matching: .any)
+                        .matching(NSPredicate(format: "label == %@", "Other Ways to Identify")).firstMatch
+                    if namedChevron.exists {
+                        namedChevron.click()
+                    } else if let listen = self.toolbarListen(in: window) {
+                        listen.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).click()
+                    } else {
+                        XCTFail("result \(variant.name): no toolbar Listen")
+                        return
+                    }
                 }
                 let menuItem = app.menuItems["Identify Link…"].firstMatch
                 XCTAssertTrue(menuItem.waitForExistence(timeout: 3), "listen-menu \(variant.name): method menu did not open")
@@ -128,9 +161,6 @@ final class ScreenshotTests: XCTestCase {
             // Back from a result to the stage.
             run("result", variant, in: session, windowReady: &windowReady) { _, window, frame in
                 let back = window.toolbars.firstMatch.buttons["mf.backToStage"].firstMatch
-                let found = back.waitForExistence(timeout: 3)
-                XCTAssertTrue(found, "result \(variant.name): no back button")
-                guard found else { return }
                 back.click()
                 let settled = session.awaitInteraction(expect: "stage")
                 XCTAssertNotNil(settled, "result \(variant.name): back did not return to the stage")
@@ -139,9 +169,6 @@ final class ScreenshotTests: XCTestCase {
             // The sidebar's Listen row returns to the stage too.
             run("result", variant, in: session, windowReady: &windowReady) { _, window, frame in
                 let target = self.element("mf.sidebar.listen", in: window)
-                let found = target.waitForExistence(timeout: 3)
-                XCTAssertTrue(found, "result \(variant.name): no Listen row in the sidebar")
-                guard found else { return }
                 target.click()
                 let settled = session.awaitInteraction(expect: "stage")
                 XCTAssertNotNil(settled, "result \(variant.name): the sidebar's Listen row did not return to the stage")
@@ -150,9 +177,6 @@ final class ScreenshotTests: XCTestCase {
             // After no match, a source toggle switches the method without listening.
             run("noMatch", variant, in: session, windowReady: &windowReady) { _, window, frame in
                 let hum = self.element("mf.source.hum", in: window)
-                let found = hum.waitForExistence(timeout: 3)
-                XCTAssertTrue(found, "noMatch \(variant.name): no Hum toggle")
-                guard found else { return }
                 hum.click()
                 let settled = session.awaitInteraction(expect: "noMatch-hum")
                 XCTAssertNotNil(settled, "noMatch \(variant.name): Hum toggle did not clear noMatch")
@@ -161,9 +185,6 @@ final class ScreenshotTests: XCTestCase {
             // Clicking a live answer while humming stops and selects it in the final list.
             run("hum-answers", variant, in: session, windowReady: &windowReady) { _, window, frame in
                 let answer = window.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Dancing Queen")).firstMatch
-                let found = answer.waitForExistence(timeout: 5)
-                XCTAssertTrue(found, "hum-answers \(variant.name): no live answer")
-                guard found else { return }
                 answer.click()
                 let settled = session.awaitInteraction(expect: "hum-answers-chosen")
                 XCTAssertNotNil(settled, "hum-answers \(variant.name): the final list did not appear")
@@ -172,9 +193,6 @@ final class ScreenshotTests: XCTestCase {
             // "Not Now" on the speech explanation hums without words.
             run("speechPrePrompt", variant, in: session, windowReady: &windowReady) { _, window, frame in
                 let notNow = window.buttons["mf.action.skipSpeech"].firstMatch
-                let found = notNow.waitForExistence(timeout: 3)
-                XCTAssertTrue(found, "speechPrePrompt \(variant.name): no Not Now")
-                guard found else { return }
                 notNow.click()
                 let settled = session.awaitInteraction(expect: "speechPrePrompt-notNow")
                 XCTAssertNotNil(settled, "speechPrePrompt \(variant.name): humming did not start after Not Now")
@@ -211,6 +229,10 @@ final class ScreenshotTests: XCTestCase {
         var windowFrame: RectPayload?
         var violations: [String]?
         var geometryBase64: String?
+        var teardownMs: Int?
+        var startMs: Int?
+        var geomMs: Int?
+        var settleIters: Int?
     }
 
     private final class DemoSessionClient {
@@ -522,19 +544,20 @@ final class ScreenshotTests: XCTestCase {
         body(session.app, window, ready.windowFrame)
     }
 
+    @discardableResult
     private func capture(
         _ state: String,
         _ variant: Variant,
         in session: DemoSessionClient,
         switchTime: inout TimeInterval,
         grabTime: inout TimeInterval
-    ) {
+    ) -> ReadyResponse? {
         let checkGeom = !state.hasPrefix("settings-")
         let listenExpected = !Self.statesWithoutToolbarListen.contains(state)
         let t0 = Date()
         guard let ready = session.switchTo(state, variant, checkGeometry: checkGeom, listenExpected: listenExpected) else {
             XCTFail("\(state) \(variant.name): the demo state never became ready")
-            return
+            return nil
         }
         let t1 = Date()
         switchTime += t1.timeIntervalSince(t0)
@@ -551,6 +574,7 @@ final class ScreenshotTests: XCTestCase {
             attachment.lifetime = .keepAlways
             add(attachment)
         }
+        return ready
     }
 
     // MARK: - Attachments

@@ -141,13 +141,17 @@ struct ToolbarGeometry {
         var out: [Box] = []
         guard let root = themeFrame else { return out }
         func walk(_ view: NSView) {
-            let name = String(describing: type(of: view))
+            if view is NSScrollView || view is NSTableView || view is NSCollectionView || view is NSTextView {
+                return
+            }
+            let cName = object_getClassName(view)
+            let name = String(cString: cName)
             if name == "NSToolbarPlatterView" || name == "NSToolbarItemViewer" || name == "NSSplitDividerView"
                 || name.hasPrefix("NSToolbarClippedItemsIndicator") || name == "NSSearchToolbarItemView"
             {
                 out.append(Box(kind: name, frame: view.convert(view.bounds, to: nil)))
             }
-            view.subviews.forEach(walk)
+            for sub in view.subviews { walk(sub) }
         }
         walk(root)
         return out
