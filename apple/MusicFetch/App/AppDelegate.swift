@@ -46,7 +46,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Keep running after the last window closes only while the menu bar extra shows.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        !UserDefaults.standard.bool(forKey: PreferenceKey.showMenuBarExtra)
+        let showsMenuBar = UserDefaults.standard.bool(forKey: PreferenceKey.showMenuBarExtra)
+        return !showsMenuBar
     }
 
     func applicationWillTerminate(_ notification: Notification) {

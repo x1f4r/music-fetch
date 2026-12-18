@@ -196,7 +196,8 @@ pub fn same_track(a: &Track, b: &Track) -> bool {
 
 /// Sets `track.identity_key` from its current fields.
 pub fn refresh_identity(track: &mut Track) {
-    track.identity_key = identity_key(track);
+    let key = identity_key(track);
+    track.identity_key = key;
 }
 
 #[cfg(test)]
@@ -379,5 +380,6 @@ mod tests {
         let mut t = with_isrc(track("X", "Y"), "abc");
         refresh_identity(&mut t);
         assert_eq!(t.identity_key, "isrc::ABC");
+        assert!(!t.identity_key.is_empty());
     }
 }
