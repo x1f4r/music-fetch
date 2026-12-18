@@ -83,7 +83,8 @@ jobs:
             apple/MusicFetchCore/MfCoreFFI.xcframework
             apple/MusicFetchCore/Sources/MusicFetchCore/MusicFetchCore.swift
             apple/MusicFetchCore/rust-crates.json
-          key: cold-apple-core-universal-v1-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**', 'core/vendor/**', 'scripts/build-core-apple.sh', 'scripts/lib/rust-env.sh') }}
+          key: apple-core-universal-v1-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**', 'core/vendor/**', 'scripts/build-core-apple.sh', 'scripts/lib/rust-env.sh') }}
+          restore-keys: apple-core-universal-v1-
       - name: Restore Apple core cache timestamps
         if: steps.apple-core-cache.outputs.cache-matched-key != ''
         run: |
@@ -108,7 +109,7 @@ jobs:
         if: steps.apple-core-cache.outputs.cache-hit != 'true'
         with:
           workspaces: core
-          shared-key: cold-apple-macos-v2
+          shared-key: apple-macos-v2
           save-if: "false"
       - name: Restore incremental mfcore cache (arm64)
         if: steps.apple-core-cache.outputs.cache-hit != 'true'
@@ -120,7 +121,8 @@ jobs:
             core/target/aarch64-apple-darwin/release-fast/deps/libmfcore*
             core/target/debug/uniffi-bindgen-swift
             core/target/debug/.fingerprint/uniffi-bindgen-*
-          key: cold-apple-core-inc-arm64-v2-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**') }}
+          key: apple-core-inc-arm64-v2-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**', 'core/crates/uniffi-bindgen/**') }}
+          restore-keys: apple-core-inc-arm64-v2-
       - name: Restore precompiled MusicFetchCore Swift module
         id: swift-core-cache
         uses: actions/cache/restore@v6
@@ -130,7 +132,8 @@ jobs:
             apple/MusicFetchCore/Prebuilt/Modules
             apple/MusicFetchCore/Prebuilt/libMusicFetchCore.a
             apple/MusicFetchCore/Prebuilt/stamp
-          key: cold-musicfetchcore-swift-v1-${{ matrix.swift_core_key }}-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/crates/mfcore/**', 'scripts/build-swift-core.sh') }}
+          key: musicfetchcore-swift-v1-${{ matrix.swift_core_key }}-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/crates/mfcore/**', 'scripts/build-swift-core.sh') }}
+          restore-keys: musicfetchcore-swift-v1-${{ matrix.swift_core_key }}-
       - name: Build Apple core (arm64 fallback on core/ changes)
         if: steps.apple-core-cache.outputs.cache-hit != 'true'
         env:
@@ -156,13 +159,15 @@ jobs:
             apple/MusicFetchCore/Prebuilt/Modules
             apple/MusicFetchCore/Prebuilt/libMusicFetchCore.a
             apple/MusicFetchCore/Prebuilt/stamp
-          key: cold-musicfetchcore-swift-v1-${{ matrix.swift_core_key }}-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/crates/mfcore/**', 'scripts/build-swift-core.sh') }}
+          key: musicfetchcore-swift-v1-${{ matrix.swift_core_key }}-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/crates/mfcore/**', 'scripts/build-swift-core.sh') }}
       - name: Restore Swift CompilationCache
         id: cas-cache
         uses: actions/cache/restore@v6
         with:
           path: build/DerivedData/CompilationCache.noindex
-          key: cold-screenshots-cas-v8-${{ matrix.os }}-${{ hashFiles('apple/project.yml', 'apple/MusicFetch/**', 'apple/MusicFetchTests/**', 'apple/MusicFetchUITests/**', 'core/Cargo.lock', 'core/crates/mfcore/**') }}
+          key: screenshots-cas-v8-${{ matrix.os }}-${{ hashFiles('apple/project.yml', 'apple/MusicFetch/**', 'apple/MusicFetchTests/**', 'apple/MusicFetchUITests/**', 'core/Cargo.lock', 'core/crates/mfcore/**') }}
+          restore-keys: |
+            screenshots-cas-v8-${{ matrix.os }}-
       # The runners start at 1024 x 768; the windows need 1440 x 760 and no Dock over them.
       - name: Prepare Xcode project, UI automation, and display
         run: |
@@ -236,11 +241,11 @@ jobs:
           echo "Collected $pngs PNGs and $jsons geometry JSONs"
           test "$pngs" -ge 86 && test "$jsons" -ge 62
       - name: Save Swift CompilationCache
-        if: steps.cas-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || !startsWith(steps.cas-cache.outputs.cache-matched-key, format('cold-screenshots-cas-v8-{0}-', matrix.os)))
+        if: steps.cas-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || !startsWith(steps.cas-cache.outputs.cache-matched-key, format('screenshots-cas-v8-{0}-', matrix.os)))
         uses: actions/cache/save@v6
         with:
           path: build/DerivedData/CompilationCache.noindex
-          key: cold-screenshots-cas-v8-${{ matrix.os }}-${{ hashFiles('apple/project.yml', 'apple/MusicFetch/**', 'apple/MusicFetchTests/**', 'apple/MusicFetchUITests/**', 'core/Cargo.lock', 'core/crates/mfcore/**') }}
+          key: screenshots-cas-v8-${{ matrix.os }}-${{ hashFiles('apple/project.yml', 'apple/MusicFetch/**', 'apple/MusicFetchTests/**', 'apple/MusicFetchUITests/**', 'core/Cargo.lock', 'core/crates/mfcore/**') }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
