@@ -119,8 +119,9 @@ fn clean_token(text: &str) -> String {
 
 /// ISRC in canonical form (uppercase, no separators), if non-empty.
 pub fn normalize_isrc(isrc: &str) -> Option<String> {
+    let trimmed = isrc.trim();
     let cleaned: String =
-        isrc.chars().filter(|c| !c.is_whitespace() && *c != '-').flat_map(char::to_uppercase).collect();
+        trimmed.chars().filter(|c| !c.is_whitespace() && *c != '-').flat_map(char::to_uppercase).collect();
     (!cleaned.is_empty()).then_some(cleaned)
 }
 
