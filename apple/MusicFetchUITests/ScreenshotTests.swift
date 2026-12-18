@@ -6,10 +6,11 @@ import XCTest
 
 /// Screenshots of every demo state (`-MFDemoState`) at several window sizes in light and
 /// dark, plus toolbar geometry checks. Runs on CI only (it launches the app); the
-/// screenshots workflow turns the attachments into a contact sheet.
+/// screenshots workflow collects the PNGs and geometry JSONs into a contact sheet.
 ///
-/// Attachment names: `shot__<state>__<variant>__` (PNG) and `geom__<state>__<variant>__`
-/// (JSON with the toolbar frames and any violations).
+/// Output names: `<state>__<variant>.png` and `<state>__<variant>.json` (or
+/// `shot__<state>__<variant>__` / `geom__<state>__<variant>__` attachments when run
+/// without direct output configured).
 final class ScreenshotTests: XCTestCase {
     struct Variant {
         var name: String
