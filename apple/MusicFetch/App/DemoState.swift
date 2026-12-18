@@ -433,11 +433,15 @@ final class DemoSessionHost {
 
     var app: AppModel
     var generation = 0
+    var rootID = 0
 
     @ObservationIgnored private let token: String
     @ObservationIgnored private let portFile: URL
     @ObservationIgnored private var listenFD: Int32 = -1
     @ObservationIgnored private var positioned = false
+    @ObservationIgnored private var lastVariantKey: String?
+    @ObservationIgnored private var savedOpenSettingsAction: (() -> Void)?
+    @ObservationIgnored private var savedOpenMainWindowAction: (() -> Void)?
 
     static func createIfActive() -> DemoSessionHost? {
         guard let token else { return nil }
@@ -497,7 +501,9 @@ final class DemoSessionHost {
         let portURL = portFile
         Task { @MainActor [weak self] in
             guard let self else { return }
-            await DemoState.waitUntil(timeout: .seconds(10)) { DemoState.mainWindow() != nil }
+            await DemoState.waitUntil(timeout: .seconds(10)) {
+                DemoState.mainWindow() != nil && self.app.openSettingsAction != nil
+            }
             try? Data("\(port)\n".utf8).write(to: portURL, options: .atomic)
             DispatchQueue.global(qos: .userInteractive).async { [weak self] in
                 self?.acceptLoop(listenFD: fd)
@@ -630,6 +636,12 @@ final class DemoSessionHost {
 
         // 1. Cleanly tear down the previous state's sheets, alerts, running sessions and Settings window.
         let previous = app
+        if let openSettingsAction = previous.openSettingsAction {
+            savedOpenSettingsAction = openSettingsAction
+        }
+        if let openMainWindowAction = previous.openMainWindowAction {
+            savedOpenMainWindowAction = openMainWindowAction
+        }
         previous.prepareForTermination()
         previous.lyricSearch?.cancel()
         previous.showProviderPanel = false
@@ -638,10 +650,22 @@ final class DemoSessionHost {
         previous.deleteConfirmation = nil
         previous.exportError = nil
 
-        // On macOS 15, destroying NavigationSplitView via .id(generation) while LibraryView's
+        let variantKey = "\(width)x\(height)-\(dark ? 1 : 0)-\(inspector ? 1 : 0)"
+        let remountRoot: Bool
+        if #available(macOS 26, *) {
+            // Keep NavigationSplitView mounted within a variant on macOS 26 to avoid
+            // tearing down Liquid Glass toolbar platters 72 times; remount cleanly on
+            // variant boundaries (size, appearance, inspector).
+            remountRoot = lastVariantKey != variantKey
+        } else {
+            remountRoot = true
+        }
+        lastVariantKey = variantKey
+
+        // On macOS 15, destroying NavigationSplitView via .id(rootID) while LibraryView's
         // .searchable toolbar item is mounted crashes AppKit's NSToolbar teardown. Leave
         // .library and flush one frame first so the search field unmounts cleanly.
-        if previous.route == .library {
+        if remountRoot, previous.route == .library {
             previous.libraryPath = []
             previous.library.selection = []
             previous.route = .listen
@@ -701,10 +725,11 @@ final class DemoSessionHost {
                 positioned = true
             }
             NSApp.activate()
+            mainWindow.makeKeyAndOrderFront(nil)
             mainWindow.orderFrontRegardless()
         }
 
-        // 3. Build a brand-new AppModel and remount RootView so .task runs start() cleanly.
+        // 3. Build a brand-new AppModel; remount RootView when required, otherwise start directly.
         var demo = DemoState(name: state)
         demo.windowSize = CGSize(width: width, height: height)
         demo.appearance = dark ? "dark" : "light"
@@ -713,11 +738,20 @@ final class DemoSessionHost {
         demo.inspector = inspector
 
         let next = AppModel(demo: demo)
+        if !remountRoot {
+            next.openSettingsAction = savedOpenSettingsAction
+            next.openMainWindowAction = savedOpenMainWindowAction
+            next.windowWidthChanged(CGFloat(width), sidebarShown: true)
+        }
         app = next
         generation += 1
-
-        // 4. Wait for RootView's .task -> next.start() -> DemoState.apply + settleWindow.
-        await DemoState.waitUntil(timeout: .seconds(15)) { next.demoReady }
+        if remountRoot {
+            rootID += 1
+            // 4. Wait for RootView's .task -> next.start() -> DemoState.apply + settleWindow.
+            await DemoState.waitUntil(timeout: .seconds(15)) { next.demoReady }
+        } else {
+            await next.start()
+        }
 
         let captureWindow: NSWindow? = isSettings ? (DemoState.settingsWindow(excluding: mainWindow) ?? mainWindow) : mainWindow
         if let captureWindow {

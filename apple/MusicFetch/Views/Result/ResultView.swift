@@ -13,10 +13,12 @@ struct ResultView: View {
 
     @State private var revealed = false
 
+    private var isRevealed: Bool { revealed || app.demo?.fast == true }
+
     var body: some View {
         if let track = model.track {
             ZStack {
-                HeroWash(url: track.artworkUrl, revealed: revealed)
+                HeroWash(url: track.artworkUrl, revealed: isRevealed, animate: app.demo?.fast != true)
                 ScrollView {
                     content(track)
                         .frame(maxWidth: .infinity)
@@ -41,9 +43,9 @@ struct ResultView: View {
     private func content(_ track: Track) -> some View {
         VStack(spacing: 0) {
             artwork(track)
-                .opacity(revealed ? 1 : 0)
-                .scaleEffect(revealed || reduceMotion ? 1 : 0.92)
-                .animation(app.motion(.hero).delay(0.05), value: revealed)
+                .opacity(isRevealed ? 1 : 0)
+                .scaleEffect(isRevealed || reduceMotion ? 1 : 0.92)
+                .animation(app.demo?.fast == true ? nil : app.motion(.hero).delay(0.05), value: isRevealed)
 
             Text(track.title)
                 .font(.largeTitle.bold())
@@ -52,18 +54,18 @@ struct ResultView: View {
                 .lineLimit(2)
                 .frame(maxWidth: 520)
                 .padding(.top, 24)
-                .modifier(Rise(revealed: revealed, delay: 0.09))
+                .modifier(Rise(revealed: isRevealed, delay: 0.09))
             Text(track.artist)
                 .font(.title3)
                 .multilineTextAlignment(.center)
                 .padding(.top, 4)
-                .modifier(Rise(revealed: revealed, delay: 0.13))
+                .modifier(Rise(revealed: isRevealed, delay: 0.13))
             if let meta = Format.meta(track) {
                 Text(meta)
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .padding(.top, 4)
-                    .modifier(Rise(revealed: revealed, delay: 0.17))
+                    .modifier(Rise(revealed: isRevealed, delay: 0.17))
             }
             if let context = contextLine {
                 Text(context)
@@ -72,7 +74,7 @@ struct ResultView: View {
                     .lineLimit(1)
                     .frame(maxWidth: 520)
                     .padding(.top, 12)
-                    .modifier(Rise(revealed: revealed, delay: 0.17))
+                    .modifier(Rise(revealed: isRevealed, delay: 0.17))
             }
             GlassContainer(spacing: 8) {
                 HStack(spacing: 12) {
@@ -199,6 +201,7 @@ struct HeroWash: View {
     @Environment(\.colorScheme) private var colorScheme
     var url: String?
     var revealed: Bool
+    var animate = true
 
     @State private var image: NSImage?
 
@@ -218,7 +221,7 @@ struct HeroWash: View {
             .blur(radius: 50, opaque: true)
             .saturation(1.3)
             .opacity(revealed ? (colorScheme == .dark ? 0.5 : 0.42) : 0)
-            .animation(.easeOut(duration: 0.3), value: revealed)
+            .animation(animate ? .easeOut(duration: 0.3) : nil, value: revealed)
             .mask {
                 LinearGradient(
                     stops: [.init(color: .black, location: 0.2), .init(color: .clear, location: 1)],

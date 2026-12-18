@@ -102,7 +102,7 @@ private struct DemoRootHostView: View {
         RootView()
             .environment(session.app)
             .environment(\.locale, session.app.locale)
-            .id(session.generation)
+            .id(session.rootID)
     }
 }
 
