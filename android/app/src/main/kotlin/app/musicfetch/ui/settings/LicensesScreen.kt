@@ -59,10 +59,9 @@ private val components = listOf(
 fun LicensesScreen() {
     val navigator = LocalNavigator.current
     val context = LocalContext.current
-    val bottomPadding = 24.dp
     StandardMotion {
         Scaffold(topBar = { BackBar({ navigator.back() }, title = { Text(stringResource(R.string.licenses_title)) }) }) { padding ->
-            LazyColumn(contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = bottomPadding), modifier = Modifier.fillMaxSize()) {
+            LazyColumn(contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = 24.dp), modifier = Modifier.fillMaxSize()) {
                 item {
                     Text(
                         stringResource(R.string.licenses_app),
