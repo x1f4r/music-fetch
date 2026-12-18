@@ -66,8 +66,7 @@ final class ScreenshotTests: XCTestCase {
 
     /// The screen the runner gives us, for the contact sheet's notes.
     func testScreen() throws {
-        let image = XCUIScreen.main.screenshot().image
-        let size = image.size
+        let size = XCUIScreen.main.screenshot().image.size
         let attachment = XCTAttachment(string: "\(Int(size.width)) x \(Int(size.height))")
         attachment.name = "screen"
         attachment.lifetime = .keepAlways
