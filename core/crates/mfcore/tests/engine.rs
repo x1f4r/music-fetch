@@ -9,14 +9,14 @@ use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use mfcore::engine::{Engine, EngineOptions, LiveSession};
 use mfcore::model::*;
 use mfcore::pipeline::recognize::CallBudget;
 use mfcore::platform::{SessionObserver, SpeechToText};
 use mfcore::shazam::QueuePolicy;
-use mfcore::store::SessionUpdate;
+use mfcore::store::{SessionUpdate, Store};
 use mfcore::util::cancel::TaskHandle;
 use mfcore::{EngineConfig, MfError};
 use sha2::{Digest, Sha256};
@@ -875,6 +875,43 @@ fn library_operations() {
     assert!(pinned_dir.exists(), "pinned sessions keep their cache");
     assert!(!stale_dir.exists());
     assert!(fx.engine.storage_usage().cache_bytes < before.cache_bytes);
+}
+
+#[test]
+fn start_up_cleanup_only_removes_folders_of_earlier_runs() {
+    let server = shazam_server(NO_MATCH_JSON);
+    let dir = std::env::temp_dir().join(format!("mf-engine-test-{}", mfcore::util::new_id()));
+    std::fs::create_dir_all(dir.join("data")).unwrap();
+    let library = Store::open(&dir.join("data/musicfetch.sqlite3")).unwrap();
+    library.create_session("pinned-session", SessionKind::Link, "", None, 0).unwrap();
+    library.set_pinned("pinned-session", true).unwrap();
+    drop(library);
+
+    let hours_ago = SystemTime::now() - Duration::from_secs(2 * 3600);
+    let folder = |name: &str| {
+        let path = dir.join("cache").join(name);
+        std::fs::create_dir_all(&path).unwrap();
+        std::fs::write(path.join("audio.pcm"), [0u8; 16]).unwrap();
+        // Also for the new folder below: what is a leftover must not depend on
+        // file times, which can be coarser than the clock.
+        std::fs::File::open(&path).unwrap().set_modified(hours_ago).unwrap();
+        path
+    };
+    let pinned = folder("sessions/pinned-session");
+    let old = folder("sessions/old-session");
+    // Swept after the session folders: gone means the clean-up is through with them.
+    let last = folder("tmp/stale");
+
+    let _fx = engine_in(dir.clone(), &server, "/manifest.json", Duration::from_secs(5));
+    let new = folder("sessions/new-session");
+    let deadline = Instant::now() + WAIT;
+    while last.exists() {
+        assert!(Instant::now() < deadline, "the clean-up did not finish in time");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(new.join("audio.pcm").exists(), "a folder created after start-up is not a leftover");
+    assert!(pinned.join("audio.pcm").exists(), "pinned sessions keep their folder");
+    assert!(!old.exists(), "folders of earlier runs are removed");
 }
 
 #[test]

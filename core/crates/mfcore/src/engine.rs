@@ -638,15 +638,14 @@ impl Engine {
         *ctx.melody.write() = index;
 
         // Leftover session folders from earlier runs (pinned sessions keep theirs).
-        let cleanup = ctx.clone();
-        runtime.spawn_blocking(move || remove_leftovers(&cleanup));
+        // Listed here, before any session of this run can create one: the clean-up
+        // itself runs next to them.
+        let registry = Arc::new(Registry::default());
+        let leftovers = session_folders(&ctx);
+        let (cleanup, running) = (ctx.clone(), registry.clone());
+        runtime.spawn_blocking(move || remove_leftovers(&cleanup, &running, &leftovers));
 
-        Ok(Arc::new(Self {
-            ctx,
-            runtime: Mutex::new(Some(runtime)),
-            registry: Arc::new(Registry::default()),
-            index: Arc::new(IndexState::default()),
-        }))
+        Ok(Arc::new(Self { ctx, runtime: Mutex::new(Some(runtime)), registry, index: Arc::new(IndexState::default()) }))
     }
 
     /// The engine in the browser's engine Worker, over storage the host opened
@@ -1177,22 +1176,30 @@ fn remove_stale(dir: &Path, age: Duration) {
 }
 
 #[cfg(not(target_family = "wasm"))]
-/// Session folders left by earlier runs, except those of pinned sessions.
-fn remove_leftovers(ctx: &EngineCtx) {
+/// The session folders on disk now.
+fn session_folders(ctx: &EngineCtx) -> Vec<PathBuf> {
+    match std::fs::read_dir(ctx.sessions_cache_dir()) {
+        Ok(entries) => entries.flatten().map(|e| e.path()).collect(),
+        Err(e) => {
+            tracing::warn!("could not list the session folders: {e}");
+            Vec::new()
+        }
+    }
+}
+
+#[cfg(not(target_family = "wasm"))]
+/// Remove the session folders in `leftovers` (those found at start-up), except
+/// those of pinned sessions and of sessions running again under their old id.
+fn remove_leftovers(ctx: &EngineCtx, registry: &Registry, leftovers: &[PathBuf]) {
     let pinned: HashSet<String> = ctx
         .store
         .library(&LibraryQuery { kinds: Vec::new(), search: None, pinned_only: true, limit: 0, offset: 0 })
         .map(|entries| entries.into_iter().map(|e| e.id).collect())
         .unwrap_or_default();
-    let started = rt::SystemTime::now();
-    if let Ok(entries) = std::fs::read_dir(ctx.sessions_cache_dir()) {
-        for entry in entries.flatten() {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            // Folders created after start-up belong to sessions of this run.
-            let recent = entry.metadata().and_then(|m| m.modified()).is_ok_and(|t| t >= started);
-            if !pinned.contains(&name) && !recent {
-                remove_path(&entry.path());
-            }
+    for path in leftovers {
+        let id = path.file_name().unwrap_or_default().to_string_lossy();
+        if !pinned.contains(&*id) && registry.get(&id).is_none() {
+            remove_path(path);
         }
     }
     remove_stale(&PathBuf::from(&ctx.config.cache_dir).join("tmp"), STALE_TEMP);
@@ -1224,6 +1231,30 @@ mod tests {
         std::fs::write(dir.join("a/y"), [0u8; 5]).unwrap();
         assert_eq!(dir_size(&dir), 15);
         assert_eq!(dir_size(&dir.join("missing")), 0);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn leftovers_spare_running_and_later_sessions() {
+        let dir = std::env::temp_dir().join(format!("mf-leftovers-{}", new_id()));
+        let (session, _events) = crate::pipeline::testutil::session(&dir, SessionKind::Link);
+        let ctx = &session.engine;
+        let folder = |name: &str| {
+            let path = ctx.sessions_cache_dir().join(name);
+            std::fs::create_dir_all(&path).unwrap();
+            path
+        };
+        let (old, running) = (folder("old"), folder("running"));
+        let leftovers = session_folders(ctx);
+        let later = folder("later");
+        let registry = Registry::default();
+        registry.insert(
+            "running",
+            Running { cancel: session.cancel.clone(), emitter: session.emitter.clone(), input: None },
+        );
+        remove_leftovers(ctx, &registry, &leftovers);
+        assert!(!old.exists());
+        assert!(running.exists() && later.exists());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
