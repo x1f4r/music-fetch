@@ -87,6 +87,57 @@ fn faint_tones_after_a_normal_hum_are_unvoiced() {
     assert!(frames.iter().filter(|f| f.t_ms > start).all(|f| f.loudness_db < ABS_GATE_DB && !f.voiced));
 }
 
+/// Stream `audio` in small chunks, as a microphone delivers it.
+fn streamed(audio: &[f32]) -> Vec<FrameDetail> {
+    let mut s = StreamingPitch::new(tracker());
+    let mut frames: Vec<FrameDetail> = audio.chunks(320).flat_map(|c| s.push_detailed(c)).collect();
+    frames.extend(s.finish_detailed());
+    frames
+}
+
+/// `sound` over a mains tone that starts 2 s before it and goes on for 4 s after it.
+fn over_mains(sound: &[f32], tone_peak: f32) -> Vec<f32> {
+    let lead = 2 * SAMPLE_RATE as usize;
+    let mut audio = tone(100.0, sound.len() as f32 / SAMPLE_RATE as f32 + 6.0, tone_peak);
+    audio.iter_mut().skip(lead).zip(sound).for_each(|(a, s)| *a += s);
+    audio
+}
+
+/// A hum quiet enough to lower the gate must not let the fridge in: the pause after it
+/// ends the listening, and the fridge's note is not part of the melody.
+#[test]
+fn a_steady_tone_behind_a_quiet_hum_is_unvoiced() {
+    for hum_db in [-20.0f32, -30.0, -40.0] {
+        let hum: Vec<f32> = melody().iter().map(|x| x * 10f32.powf(hum_db / 20.0)).collect();
+        let audio = over_mains(&hum, 0.0012);
+        let frames = tracker().analyze_detailed(&audio).expect("analysis").frames;
+        let hum_ms = hum.len() as u64 * 1000 / u64::from(SAMPLE_RATE);
+        let tone_ms = |from: u64, to: u64| {
+            frames.iter().filter(|f| f.voiced && (from..to).contains(&f.t_ms)).count() as u64 * FRAME_MS
+        };
+        assert!(tone_ms(0, 1900) <= 700, "{hum_db} dB: {} ms before the hum", tone_ms(0, 1900));
+        let after = tone_ms(2000 + hum_ms + 200, u64::MAX);
+        assert!(after <= 100, "{hum_db} dB: {after} ms after the hum");
+        let notes: Vec<f32> = voiced(&frames).into_iter().filter(|m| *m > 55.0).collect();
+        assert!(notes.len() as u64 * FRAME_MS >= 1500, "{hum_db} dB: {} frames of the hum", notes.len());
+        assert_same_frames(&streamed(&audio), &frames, &format!("{hum_db} dB over a tone"));
+    }
+}
+
+/// A voice next door is quieter than the hum and moves in pitch and level.
+#[test]
+fn a_faint_voice_in_the_pause_is_unvoiced() {
+    let hum: Vec<f32> = melody().iter().map(|x| x * 0.03).collect();
+    let voice: Vec<f32> = (0..60).flat_map(|k| tone(150.0 + 40.0 * (k as f32 * 0.9).sin(), 0.1, 0.0012)).collect();
+    let mut audio = hum.clone();
+    audio.extend(&voice);
+    let frames = tracker().analyze_detailed(&audio).expect("analysis").frames;
+    let start = hum.len() as u64 * 1000 / u64::from(SAMPLE_RATE) + 700;
+    let heard = frames.iter().filter(|f| f.t_ms > start && f.voiced).count() as u64 * FRAME_MS;
+    assert!(heard <= 300, "{heard} ms of the voice");
+    assert_same_frames(&streamed(&audio), &frames, "a voice in the pause");
+}
+
 #[test]
 fn silence_and_hostile_input() {
     let t = tracker();
