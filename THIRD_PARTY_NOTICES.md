@@ -33,3 +33,18 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Melody library
+
+The melody library is a separate download and not covered by the MIT license of
+the app. It contains note sequences extracted from MIDI files, among them files of
+the Lakh MIDI Dataset by Colin Raffel (https://colinraffel.com/projects/lmd/,
+CC BY 4.0). Versions whose release page names the Lyrics MIDI Dataset also use
+files of that dataset by asigalov61
+(https://huggingface.co/datasets/asigalov61/Lyrics-MIDI-Dataset, CC BY-NC-SA 4.0),
+which builds on Popular Hook, Sourdough MIDI, MetaMIDI, Tegridy MIDI and Lakh MIDI.
+These versions are shared under CC BY-NC-SA 4.0 too
+(https://creativecommons.org/licenses/by-nc-sa/4.0/): reuse needs credit, has to be
+non-commercial and keeps this license. Both datasets come without warranties, and
+their authors do not endorse Music Fetch. The songs belong to their writers and
+publishers.

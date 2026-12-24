@@ -87,5 +87,5 @@ cd core && cargo test --workspace # engine tests
 
 ## License
 
-MIT. Third-party components and their licenses are listed in
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+MIT, except for the melody library that the apps download. Its license and the third-party
+components are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
