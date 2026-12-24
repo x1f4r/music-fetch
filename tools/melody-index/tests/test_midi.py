@@ -239,6 +239,21 @@ def test_a_killed_worker_leaves_the_other_files_for_the_next_run(tmp_path, monke
     assert extract(paths, workers=1)["ok"] == 1
 
 
+def test_a_failed_link_keeps_the_added_songs(tmp_path, monkeypatch):
+    paths, conn = _library(
+        tmp_path,
+        ("lyrics_midi/Raw/Creep --- Radiohead --- 00.mid", 1),
+        ("lyrics_midi/Raw/Creep --- Radiohead --- 01.mid", 2),
+    )
+    catalog(paths)
+    link(paths, workers=1)
+    monkeypatch.setattr("melody_index.midi.distinct_transcriptions", _die)
+    with pytest.raises(BrokenProcessPool):
+        link(paths, workers=1)
+    added = conn.execute("SELECT in_universe FROM songs WHERE origin='midi'").fetchall()
+    assert [r["in_universe"] for r in added] == [1]
+
+
 def _die(path):
     os._exit(1)
 
