@@ -34,28 +34,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Restore Rust source timestamps
-        run: |
-          python3 - <<'PY'
-          import os, subprocess
-          seen = set()
-          p = subprocess.Popen(
-              ["git", "log", "--format=format:%x00@%ct%x00", "--name-only", "-z", "--", "core"],
-              stdout=subprocess.PIPE,
-          )
-          ts = None
-          for tok in p.stdout.read().split(b"\0"):
-              tok = tok.lstrip(b"\n")
-              if not tok: continue
-              if tok.startswith(b"@"):
-                  ts = int(tok[1:])
-                  continue
-              path = tok.decode("utf-8", errors="surrogateescape")
-              if path not in seen and ts is not None and os.path.exists(path):
-                  seen.add(path)
-                  os.utime(path, (ts, ts))
-          p.wait()
-          PY
       - uses: ./.github/actions/setup-rust
         with:
           components: "rustfmt clippy"
@@ -65,6 +43,7 @@ jobs:
           shared-key: core-linux-v2
           cache-workspace-crates: true
       - name: Cache compiled workspace test binaries
+        id: core-tests-cache
         uses: actions/cache@v6
         with:
           path: |
@@ -91,6 +70,32 @@ jobs:
             core/target/debug/.fingerprint/uniffi-bindgen-*
             core/target/debug/.fingerprint/opus-decoder-*
           key: core-linux-tests-v1-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/**', 'core/vendor/**') }}
+      # Cargo compares mtimes, and a restored build can come from other engine sources. The
+      # key above hashes them: only an exact match may make them look older than the build.
+      # Otherwise they keep the checkout time, so Cargo rebuilds every workspace crate.
+      - name: Restore Rust source timestamps
+        if: steps.core-tests-cache.outputs.cache-hit == 'true'
+        run: |
+          python3 - <<'PY'
+          import os, subprocess
+          seen = set()
+          p = subprocess.Popen(
+              ["git", "log", "--format=format:%x00@%ct%x00", "--name-only", "-z", "--", "core"],
+              stdout=subprocess.PIPE,
+          )
+          ts = None
+          for tok in p.stdout.read().split(b"\0"):
+              tok = tok.lstrip(b"\n")
+              if not tok: continue
+              if tok.startswith(b"@"):
+                  ts = int(tok[1:])
+                  continue
+              path = tok.decode("utf-8", errors="surrogateescape")
+              if path not in seen and ts is not None and os.path.exists(path):
+                  seen.add(path)
+                  os.utime(path, (ts, ts))
+          p.wait()
+          PY
       - name: Configure fast linker
         run: |
           if [[ -x /usr/lib/llvm-18/bin/ld.lld ]]; then
@@ -117,36 +122,13 @@ jobs:
       CARGO_PROFILE_TEST_CODEGEN_UNITS: "64"
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: Restore Rust source timestamps
-        run: |
-          python3 - <<'PY'
-          import os, subprocess
-          seen = set()
-          p = subprocess.Popen(
-              ["git", "log", "--format=format:%x00@%ct%x00", "--name-only", "-z", "--", "core"],
-              stdout=subprocess.PIPE,
-          )
-          ts = None
-          for tok in p.stdout.read().split(b"\0"):
-              tok = tok.lstrip(b"\n")
-              if not tok: continue
-              if tok.startswith(b"@"):
-                  ts = int(tok[1:])
-                  continue
-              path = tok.decode("utf-8", errors="surrogateescape")
-              if path not in seen and ts is not None and os.path.exists(path):
-                  seen.add(path)
-                  os.utime(path, (ts, ts))
-          p.wait()
-          PY
       - uses: ./.github/actions/setup-rust
+      # Dependencies only: sources keep the checkout time, so Cargo always rebuilds the
+      # workspace crates and cannot test ones restored from other engine sources.
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: core
           shared-key: core-subsets-linux-v2
-          cache-workspace-crates: true
       - name: Configure fast linker
         run: |
           if [[ -x /usr/lib/llvm-18/bin/ld.lld ]]; then
