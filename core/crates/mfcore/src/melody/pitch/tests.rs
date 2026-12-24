@@ -59,6 +59,34 @@ fn quiet_input_is_normalized() {
     assert!(quiet + 5 >= loud, "quiet {quiet} vs loud {loud}");
 }
 
+/// Phones deliver closed-mouth hums at −50 to −65 dBFS: they are melody like any other.
+#[test]
+fn quiet_hums_stay_voiced() {
+    let t = tracker();
+    let loud = melody();
+    let expected = voiced(&t.analyze_detailed(&loud).expect("analysis").frames).len();
+    for db in [-40.0f32, -50.0, -55.0] {
+        let quiet: Vec<f32> = loud.iter().map(|x| x * 10f32.powf(db / 20.0)).collect();
+        let batch = t.analyze_detailed(&quiet).expect("analysis").frames;
+        let level = batch.iter().map(|f| f.loudness_db).fold(FLOOR_DB, f32::max);
+        assert!(voiced(&batch).len() + 10 >= expected, "{level} dBFS: {} of {expected}", voiced(&batch).len());
+        let mut s = StreamingPitch::new(t.clone());
+        let mut frames: Vec<FrameDetail> = quiet.chunks(320).flat_map(|c| s.push_detailed(c)).collect();
+        frames.extend(s.finish_detailed());
+        assert_same_frames(&frames, &batch, &format!("{level} dBFS"));
+    }
+}
+
+/// Next to a hum of normal level, a tone below −60 dBFS is the room, not the melody.
+#[test]
+fn faint_tones_after_a_normal_hum_are_unvoiced() {
+    let mut audio = tone(220.0, 1.0, 0.4);
+    let start = audio.len() as u64 * 1000 / u64::from(SAMPLE_RATE) + 100;
+    audio.extend(tone(100.0, 5.0, 0.0012));
+    let frames = tracker().analyze_detailed(&audio).expect("analysis").frames;
+    assert!(frames.iter().filter(|f| f.t_ms > start).all(|f| f.loudness_db < ABS_GATE_DB && !f.voiced));
+}
+
 #[test]
 fn silence_and_hostile_input() {
     let t = tracker();

@@ -34,8 +34,13 @@ pub const FRAME_MS: u64 = 16;
 const TARGET_PEAK: f32 = 0.5;
 /// ...by at most +40 dB.
 const MAX_GAIN: f32 = 100.0;
-/// Frames quieter than this (original level) are unvoiced.
+/// Frames quieter than this (original level) are unvoiced...
 const ABS_GATE_DB: f32 = -60.0;
+/// ...unless nothing louder than this much above it was heard: a quiet hum lowers the
+/// gate with it (how loud a hum arrives depends on the microphone's gain)...
+const GATE_HEADROOM_DB: f32 = 35.0;
+/// ...down to this. The model tracks hums at −80 dBFS as well as loud ones.
+const MIN_GATE_DB: f32 = -80.0;
 /// Frames this far below the loudest recent frame are unvoiced.
 const REL_GATE_DB: f32 = 40.0;
 /// Frames of history for the relative gate (2 s).
@@ -143,11 +148,11 @@ impl PitchTracker {
         let original = sanitize(samples);
         let scaled = normalize_level(&original);
         let raw = self.model.analyze(&scaled, self.threads)?;
-        let loud = frame_loudness(&original, raw.len());
+        let loud = Loudness::of(&original, raw.len());
         let frames = gate(&raw, &loud);
         let mut vote = WhistleVote::default();
         for (f, frame) in frames.iter().enumerate() {
-            let tonal = frame_loud_enough(&loud, f).then(|| tonal_peak(&*self.tonal_fft, &original, 0, f));
+            let tonal = loud.is_loud_enough(f).then(|| tonal_peak(&*self.tonal_fft, &original, 0, f));
             vote.add(frame, tonal);
         }
         if !vote.is_whistle() {
@@ -183,7 +188,7 @@ pub struct StreamingPitch {
     /// Original-level power of complete hops.
     hop_power: Vec<f64>,
     /// Original-level loudness per frame, filled as hops complete.
-    loud: Vec<f32>,
+    loud: Loudness,
     /// Scaled samples from absolute index `scaled_base` on (for a whistle start).
     scaled: Vec<f32>,
     scaled_base: usize,
@@ -209,7 +214,7 @@ impl StreamingPitch {
             gain: LevelGain::default(),
             pending: Vec::with_capacity(HOP),
             hop_power: Vec::new(),
-            loud: Vec::new(),
+            loud: Loudness::default(),
             scaled: Vec::new(),
             scaled_base: 0,
             original: Vec::new(),
@@ -310,7 +315,9 @@ impl StreamingPitch {
         if self.whistle.is_none() && !last && !out.is_empty() {
             for frame in &out {
                 let f = (frame.t_ms / FRAME_MS) as usize;
-                let tonal = frame_loud_enough(&self.loud, f)
+                let tonal = self
+                    .loud
+                    .is_loud_enough(f)
                     .then(|| tonal_peak(&*self.tracker.tonal_fft, &self.original, self.original_base, f));
                 self.vote.add(frame, tonal);
             }
@@ -340,7 +347,7 @@ impl StreamingPitch {
                 self.held.clear();
                 break;
             }
-            if !last && self.loud.len() <= f + LOOKAHEAD_FRAMES {
+            if !last && self.loud.levels.len() <= f + LOOKAHEAD_FRAMES {
                 break;
             }
             self.held.pop_front();
@@ -475,42 +482,57 @@ fn power(hop: &[f32]) -> f64 {
     hop.iter().map(|&x| (x as f64) * (x as f64)).sum()
 }
 
-/// Original-level loudness of `n` frames (the reference formula).
-fn frame_loudness(original: &[f32], n: usize) -> Vec<f32> {
-    let mut prev = 0.0;
-    (0..n)
-        .map(|f| {
+/// Original-level loudness per frame, and the gate that follows it.
+#[derive(Debug, Default)]
+struct Loudness {
+    levels: Vec<f32>,
+    /// The loudest frame up to and including each frame.
+    loudest: Vec<f32>,
+}
+
+impl Loudness {
+    /// Loudness of `n` frames (the reference formula).
+    fn of(original: &[f32], n: usize) -> Self {
+        let mut out = Self::default();
+        let mut prev = 0.0;
+        for f in 0..n {
             let (_, p) = swiftf0::hop_stats(original, 0, f);
-            let l = swiftf0::loudness_db(prev, p);
+            out.push(swiftf0::loudness_db(prev, p));
             prev = p;
-            l
-        })
-        .collect()
+        }
+        out
+    }
+
+    fn push(&mut self, level: f32) {
+        self.levels.push(level);
+        self.loudest.push(self.loudest.last().map_or(level, |l| l.max(level)));
+    }
+
+    /// Whether frame `f` passes the gate, given loudness up to its lookahead.
+    fn is_loud_enough(&self, f: usize) -> bool {
+        let Some(&level) = self.levels.get(f) else {
+            return false;
+        };
+        let lo = f.saturating_sub(GATE_HISTORY);
+        let hi = (f + LOOKAHEAD_FRAMES + 1).min(self.levels.len());
+        let recent = self.levels[lo..hi].iter().copied().fold(FLOOR_DB, f32::max);
+        let gate = (self.loudest[hi - 1] - GATE_HEADROOM_DB).clamp(MIN_GATE_DB, ABS_GATE_DB);
+        level >= gate && level >= recent - REL_GATE_DB
+    }
 }
 
-/// Whether frame `f` passes the loudness gate, given loudness up to its lookahead.
-fn frame_loud_enough(loud: &[f32], f: usize) -> bool {
-    let Some(&level) = loud.get(f) else {
-        return false;
-    };
-    let lo = f.saturating_sub(GATE_HISTORY);
-    let hi = (f + LOOKAHEAD_FRAMES + 1).min(loud.len());
-    let max = loud[lo..hi].iter().copied().fold(FLOOR_DB, f32::max);
-    level >= ABS_GATE_DB && level >= max - REL_GATE_DB
-}
-
-fn gate_frame(loud: &[f32], f: usize, r: RawFrame) -> FrameDetail {
-    let pass = frame_loud_enough(loud, f);
+fn gate_frame(loud: &Loudness, f: usize, r: RawFrame) -> FrameDetail {
+    let pass = loud.is_loud_enough(f);
     FrameDetail {
         t_ms: f as u64 * FRAME_MS,
         hz: r.hz,
         confidence: if pass { r.confidence } else { 0.0 },
-        loudness_db: loud.get(f).copied().unwrap_or(FLOOR_DB),
+        loudness_db: loud.levels.get(f).copied().unwrap_or(FLOOR_DB),
         voiced: pass && r.confidence >= VOICED_CONFIDENCE && r.hz.is_finite() && r.hz > 0.0,
     }
 }
 
-fn gate(raw: &[RawFrame], loud: &[f32]) -> Vec<FrameDetail> {
+fn gate(raw: &[RawFrame], loud: &Loudness) -> Vec<FrameDetail> {
     raw.iter().enumerate().map(|(f, &r)| gate_frame(loud, f, r)).collect()
 }
 
