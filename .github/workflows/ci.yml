@@ -550,6 +550,13 @@ jobs:
             core/target/x86_64-apple-darwin/release-fast/deps/libopus_decoder*
           key: apple-core-inc-x86_64-v2-${{ hashFiles('core/Cargo.toml', 'core/Cargo.lock', 'core/rust-toolchain.toml', 'core/crates/mfcore/**', 'core/vendor/**') }}
           restore-keys: apple-core-inc-x86_64-v2-
+      # Cargo compares mtimes, and sources carry their commit time, so a file committed
+      # before the restored build but merged after it looks unchanged. The cache keys hash
+      # the engine sources: without an exact match they differ, so make Cargo rebuild both
+      # crates. rustc compares contents and still reuses the incremental cache.
+      - name: Rebuild the engine after a partial cache match
+        if: steps.apple-core-cache.outputs.cache-hit != 'true' && (steps.apple-core-inc-arm64.outputs.cache-hit != 'true' || steps.apple-core-inc-x86_64.outputs.cache-hit != 'true')
+        run: touch core/crates/mfcore/src/lib.rs core/vendor/opus-decoder/src/lib.rs
       - name: Restore precompiled MusicFetchCore Swift module
         id: swift-core-cache
         uses: actions/cache/restore@v6
