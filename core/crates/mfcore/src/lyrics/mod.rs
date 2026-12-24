@@ -564,10 +564,11 @@ mod tests {
         client_resolving_to(std::net::SocketAddr::from(([127, 0, 0, 1], 9)))
     }
 
-    /// A client that sends every service's traffic to `addr`.
+    /// A client that sends every service's traffic to `addr`, even when the
+    /// environment sets a proxy (which would bypass the pinned addresses).
     fn client_resolving_to(addr: std::net::SocketAddr) -> reqwest::Client {
         let _ = rustls::crypto::ring::default_provider().install_default();
-        let mut builder = reqwest::Client::builder().timeout(Duration::from_secs(20));
+        let mut builder = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(20));
         for host in ["itunes.apple.com", "genius.com", "music.youtube.com", "api.deezer.com", "lrclib.net"] {
             builder = builder.resolve(host, addr);
         }
