@@ -11,7 +11,7 @@ It runs on a Linux GPU host (any CUDA GPU with ≥ 8 GB; set `MFIDX_HOST` to its
 ```
 ~/melody-build/
   code/      this directory (rsynced by scripts/deploy.sh), .venv from uv
-  data/      inputs: billboard/all.json, lmd/ (clean_midi, lmd_matched, metadata), models/rmvpe.pt, chad/
+  data/      inputs: billboard/all.json, lmd/ (clean_midi, lmd_matched, metadata), lyrics_midi/, models/rmvpe.pt, chad/
   cache/     raw chart pages and API responses (kworb, Apple RSS, Deezer charts, CHAD metadata)
   state/     build.sqlite3 (all stage state, WAL) and the shared Deezer rate-limiter files
   logs/      <stage>.log (appending) and <stage>.out (stdout of the last pipeline run)
@@ -34,11 +34,21 @@ Inputs (once):
 | `data/billboard/all.json` | `music-fetch-data/datasets/billboard/all.json` (mhollingshead/billboard-hot-100) |
 | `data/lmd/{clean_midi.tar.gz,match_scores.json,md5_to_paths.json,unique_tracks.txt}` | `music-fetch-data/datasets/lmd/` |
 | `data/lmd/lmd_matched.tar.gz` | http://hog.ee.columbia.edu/craffel/lmd/lmd_matched.tar.gz |
+| `data/lyrics_midi/` | `Lyrics-MIDI-Dataset-CC-BY-NC-SA.zip` (7.6 GB) from https://huggingface.co/datasets/asigalov61/Lyrics-MIDI-Dataset |
 | `data/models/rmvpe.pt` | https://huggingface.co/lj1995/VoiceConversionWebUI/resolve/main/rmvpe.pt |
 | `data/chad/chad_hummings_subset.tar.gz` | https://huggingface.co/datasets/amanteur/CHAD_hummings |
 
 Unpack `clean_midi.tar.gz` and `lmd_matched.tar.gz` inside `data/lmd/` and the CHAD archive
-inside `data/chad/`.
+inside `data/chad/`. Of the Lyrics MIDI Dataset only the MIDI files under `Raw` and `Raw Extras`
+are needed (5 GB, no lyrics or embeddings); the zip can go afterwards:
+
+```sh
+cd ~/melody-build
+unzip -q Lyrics-MIDI-Dataset-CC-BY-NC-SA.zip 'MIDIs and Lyrics/Raw*.mid' -d data/lyrics_midi
+```
+
+To add it to an existing build, run `scripts/deploy.sh` and start the pipeline as below with
+`SKIP_UNIVERSE=1` in front, which keeps the current song list.
 
 ## Running
 
@@ -73,7 +83,7 @@ Single stages (`uv run mfidx <stage> --help`):
 | `mfidx refs --reset GUARD` | close a tripped breaker (`youtube`, `soundcloud-api`, …) after checking why it tripped |
 | `mfidx evergreen [--file F]` | themes, classics, children's songs, carols, anthems and memes that charts miss |
 | `mfidx eval-references [--groups F]` | f0 of the CHAD original videos, for coverage analysis only |
-| `mfidx midi [--step catalog\|link\|extract]` | 4. Lakh MIDI melodies |
+| `mfidx midi [--step catalog\|link\|extract]` | 4. Lakh MIDI and Lyrics MIDI melodies |
 | `mfidx validate` / `mfidx famous` | MIDI vs preview DTW agreement (all songs / report on well-known songs) |
 | `mfidx export [--date D] [--tier android\|mac]` | 5. JSONL + stats.json (a tier: the most popular songs and full tracks within an index size) |
 | `mfidx eval-synth [--n 300]` / `mfidx eval-chad` | 6. evaluation sets |
@@ -183,11 +193,18 @@ full-track note, 40 B per song, fitted to two format-2 builds of 2026-10-18; a f
 `eval_reference` (never exported). It shows where each Deezer preview sits in the song and
 how much of each hummed section it covers.
 
-**4. MIDI.** clean_midi (artist/title from the path) and lmd_matched (MSD id ->
-`unique_tracks.txt`, best match score per file) are linked to universe songs by the same keys.
-Songs that are not in the universe but have ≥ 2 distinct clean_midi transcriptions are added
-as MIDI-only songs (lmd_matched counts are not used for this: its automatic matching assigns
-hundreds of files to some obscure tracks). The melody track is chosen per file by: karaoke syllables aligned with note
+**4. MIDI.** clean_midi (artist/title from the path), lmd_matched (MSD id ->
+`unique_tracks.txt`, best match score per file) and the Lyrics MIDI Dataset (artist/title from
+the file name; the 40 % of its files without either are skipped) are linked to universe songs by
+the same keys. A number at the end of a title ("Title 2") is dropped if the song is only known
+without it. Songs that are not in the universe are added as MIDI-only songs if they have ≥ 2
+clean_midi versions or ≥ 2 distinct transcriptions in clean_midi and the Lyrics MIDI Dataset
+together. Files that share ≥ 80 % of their note patterns (runs of four intervals and time steps in
+every non-drum line) are copies of one transcription, which most of the collection's double files
+are. lmd_matched does not count here: its automatic matching assigns hundreds of files to some
+obscure tracks.
+
+The melody track is chosen per file by: karaoke syllables aligned with note
 onsets, track-name regex (melody/vocal/lead/… vs bass/drum/pad/chord/…), monophony, register
 (median pitch near 67), range ≤ 24, 1–8 notes/s, share of stepwise motion (arpeggios and riffs
 leap), activity, General MIDI program. lmd_matched files need an alignment score ≥ 0.6. A
@@ -218,7 +235,8 @@ for the whole universe, so the default build runs on the mix.
 
 **5. Export.** One line per song with at least one phrase (preview phrases first, then full
 track, then MIDI),
-popularity re-ranked over the exported songs. `stats.json` has counts by source and origin,
+popularity re-ranked over the exported songs. A MIDI-only song that Deezer resolves to the track of
+another song is that song under another spelling and is left out. `stats.json` has counts by source and origin,
 notes per song and coverage by decade.
 
 **6. Evaluation.** `eval/synthetic`: 300 random songs, an 8–14 s excerpt of one source, hum-like
@@ -238,8 +256,13 @@ Song keys in manifests are `deezer:<id>` when the song has a Deezer id, else
 - Every request uses the neutral User-Agent `MusicFetch-index-builder/1.0`; no personal data.
 - Chart pages are fetched once per few days (cached), 1–2 s apart.
 - Preview audio is never stored. Only derived pitch data is kept.
-- Lakh MIDI is CC BY 4.0, but the compositions are copyrighted; CHAD is CC BY-NC 4.0 (evaluation
-  only).
+- Lakh MIDI is CC BY 4.0 and the Lyrics MIDI Dataset CC BY-NC-SA 4.0. Publish an index built with
+  the latter (and its encoder file) under CC BY-NC-SA 4.0, and name both datasets on the release
+  page: "Data license: CC BY-NC-SA 4.0, not MIT. Contains note sequences derived from the Lyrics
+  MIDI Dataset (CC BY-NC-SA 4.0) and the Lakh MIDI Dataset (CC BY 4.0). Credits:
+  https://github.com/x1f4r/music-fetch/blob/main/THIRD_PARTY_NOTICES.md". Without
+  `data/lyrics_midi` the build works as before. The compositions are copyrighted either way.
+- CHAD is CC BY-NC 4.0 (evaluation only).
 
 ## Tests
 

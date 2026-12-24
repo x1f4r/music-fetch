@@ -1,8 +1,9 @@
-"""Stage 4: melody references from the Lakh MIDI Dataset.
+"""Stage 4: melody references from the Lakh MIDI Dataset and the Lyrics MIDI Dataset.
 
-``catalog`` lists clean_midi (artist/title from the path) and lmd_matched
-(artist/title via the MSD track id), ``link`` attaches files to universe songs
-by normalized key (and adds MIDI-only songs that many people transcribed),
+``catalog`` lists clean_midi (artist/title from the path), lmd_matched
+(artist/title via the MSD track id) and the Lyrics MIDI Dataset (artist/title
+from the file name), ``link`` attaches files to universe songs
+by normalized key (and adds MIDI-only songs that several people transcribed),
 ``extract`` picks the melody track(s) and turns them into phrases.
 
 Melody track recipe: karaoke lyric syllables aligned with note onsets, track
@@ -19,9 +20,11 @@ import os
 import re
 import signal
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures.process import BrokenProcessPool
 from dataclasses import asdict, dataclass
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -29,7 +32,7 @@ import numpy as np
 
 from . import db as dbm
 from .config import Paths
-from .normalize import match_keys, song_key
+from .normalize import match_keys, song_key, title_core
 from .notes import Note, NoteParams, dedupe_phrases, phrases_from_notes
 
 log = logging.getLogger("mfidx.midi")
@@ -41,9 +44,11 @@ NEG_NAME_RE = re.compile(
     r"bass|drum|perc|pad|chord|string|harm|backing|bvox|choir|rhythm|accomp|arp|kick|snare", re.I
 )
 DUP_SUFFIX_RE = re.compile(r"\.\d+$")
-MIDI_ONLY_MIN_CLEAN_VERSIONS = (
-    2  # distinct clean_midi transcriptions of a song outside the universe
-)
+NUMBERED_RE = re.compile(r"\s+\d{1,2}$")  # "Title 2": another transcription, or a title like "Route 66"
+CAPITAL_CONTRACTION_RE = re.compile(r"(?<=\w')(?:S|T|M|D|Ll|Re|Ve)\b")  # "Don'T"
+NAMED_ORIGINS = ("clean", "lyrics_midi")  # artist and title given by people, not by audio matching
+MIDI_ONLY_MIN_VERSIONS = 2  # distinct named transcriptions of a song outside the universe
+SAME_TRANSCRIPTION = 0.8  # shared note patterns that make two files copies of one transcription
 MATCHED_MIN_SCORE = 0.6  # lmd_matched alignment confidence needed to trust the MSD artist/title
 MIDI_PRM = NoteParams(min_note_ms=40, phrase_gap_ms=400, min_phrase_notes=6, max_phrase_ms=20000)
 
@@ -263,6 +268,32 @@ def _md5(path: Path) -> str:
     return hashlib.md5(path.read_bytes()).hexdigest()
 
 
+def _named(stem: str) -> tuple[str, str] | None:
+    """(artist, title) of a Lyrics MIDI Dataset file name, "Title --- Artist[ --- hash]".
+
+    None for the many files whose title or artist the dataset does not know. The hash is
+    neither the file's MD5 nor always complete (long names are cut off).
+    """
+    parts = [p.strip() for p in stem.split(" --- ")]
+    if len(parts) > 2:
+        parts.pop()
+    if len(parts) < 2:
+        return None
+    artist = parts.pop()
+    title = DUP_SUFFIX_RE.sub("", " --- ".join(parts))
+    if not title or not artist or artist.casefold() == "unknown":
+        return None
+    return artist, CAPITAL_CONTRACTION_RE.sub(lambda m: m.group().lower(), title)
+
+
+def _file(paths: Paths, row: Any) -> str:
+    return str((paths.lyrics_midi if row["origin"] == "lyrics_midi" else paths.lmd) / row["path"])
+
+
+def _workers(workers: int | None) -> int:
+    return workers or max(1, (os.cpu_count() or 4) - 4)
+
+
 def catalog(paths: Paths) -> dict[str, Any]:
     conn = dbm.connect(paths.db)
     lmd = paths.lmd
@@ -305,6 +336,19 @@ def catalog(paths: Paths) -> dict[str, Any]:
             artist, title = tracks[msd]
             rows[md5] = (md5, str(f.relative_to(lmd)), "matched", artist, title, msd, score)
             n_matched += 1
+    n_lyrics = 0
+    for f in sorted(paths.lyrics_midi.rglob("*.mid")):
+        name = _named(f.stem)
+        if name is None:
+            continue
+        md5 = _md5(f)
+        # The archive holds many files several times and shares some with Lakh.
+        prev = rows.get(md5)
+        if prev is not None and (prev[2] != "matched" or prev[6] >= MATCHED_MIN_SCORE):
+            continue
+        path = str(f.relative_to(paths.lyrics_midi))
+        rows[md5] = (md5, path, "lyrics_midi", *name, None, None)
+        n_lyrics += 1
     with dbm.Tx(conn):
         conn.executemany(
             "INSERT INTO midi_files(md5, path, origin, artist, title, msd_id, match_score) VALUES (?, ?, ?, ?, ?, ?, ?)"
@@ -312,20 +356,67 @@ def catalog(paths: Paths) -> dict[str, Any]:
             " title=excluded.title, msd_id=excluded.msd_id, match_score=excluded.match_score",
             list(rows.values()),
         )
-    info = {"clean_files": n_clean, "matched_files": n_matched, "distinct_md5": len(rows)}
+    info = {
+        "clean_files": n_clean,
+        "matched_files": n_matched,
+        "lyrics_midi_files": n_lyrics,
+        "distinct_md5": len(rows),
+    }
     log.info("midi catalog: %s", info)
     return info
 
 
-def link(paths: Paths) -> dict[str, Any]:
+def _note_patterns(path: str) -> set[int]:
+    """Runs of four (interval, time step) pairs in every melodic line of a file."""
+    import mido
+
+    midi = mido.MidiFile(path, clip=True)
+    lines: dict[tuple[int, int], dict[int, int]] = defaultdict(dict)
+    for i, track in enumerate(midi.tracks):
+        tick = 0
+        for msg in track:
+            tick += msg.time
+            if msg.type == "note_on" and msg.velocity and msg.channel != 9:
+                line = lines[i, msg.channel]
+                at = round(tick * 24 / midi.ticks_per_beat)
+                line[at] = max(msg.note, line.get(at, 0))
+    out: set[int] = set()
+    for line in lines.values():
+        notes = sorted(line.items())
+        steps = [(b[1] - a[1], min(b[0] - a[0], 96)) for a, b in pairwise(notes)]
+        out.update(hash(tuple(steps[i : i + 4])) for i in range(len(steps) - 3))
+    return out
+
+
+def distinct_transcriptions(files: list[str], timeout: int = 30) -> int:
+    """How many files are transcriptions of their own (runs in a worker process).
+
+    The collections hold many transcriptions several times: saved again with other bytes,
+    transposed or cut to a clip. Such copies count once, unreadable files not at all.
+    """
+    signal.signal(signal.SIGALRM, _alarm)
+    kept: list[set[int]] = []
+    for f in files:
+        signal.alarm(timeout)
+        try:
+            new = _note_patterns(f)
+        except Exception:  # noqa: BLE001 - malformed files are common, see analyze_file
+            continue
+        finally:
+            signal.alarm(0)
+        if new and all(len(new & k) < SAME_TRANSCRIPTION * min(len(new), len(k)) for k in kept):
+            kept.append(new)
+    return len(kept)
+
+
+def link(paths: Paths, workers: int | None = None) -> dict[str, Any]:
     """Attach MIDI files to universe songs; add MIDI-only songs that were transcribed
-    several times in clean_midi (a popularity proxy that, unlike lmd_matched, does not
-    depend on automatic audio matching)."""
+    several times in the named sources (a popularity proxy that, unlike lmd_matched,
+    does not depend on automatic audio matching)."""
     conn = dbm.connect(paths.db)
-    conn.execute("UPDATE songs SET in_universe=0 WHERE origin='midi'")
     index: dict[tuple[str, str, str], tuple[float, int]] = {}
     for r in conn.execute(
-        "SELECT id, title, artist, aliases, score FROM songs WHERE in_universe=1"
+        "SELECT id, title, artist, aliases, score FROM songs WHERE in_universe=1 AND origin!='midi'"
     ):
         pairs = [(r["artist"], r["title"])] + [
             tuple(a) for a in json.loads(r["aliases"] or "[]") if len(a) == 2
@@ -335,8 +426,19 @@ def link(paths: Paths) -> dict[str, Any]:
                 if k not in index or index[k][0] < r["score"]:
                     index[k] = (r["score"], r["id"])
     files = conn.execute(
-        "SELECT md5, artist, title, origin, match_score FROM midi_files"
+        "SELECT md5, path, artist, title, origin, match_score FROM midi_files ORDER BY md5"
     ).fetchall()
+    keys = {song_key(f["artist"], f["title"]) for f in files if f["artist"] and f["title"]}
+
+    def hits_of(artist: str, title: str) -> list[tuple[float, int]]:
+        hits = [index[k] for k in match_keys(artist, title) if k in index]
+        words = artist.split()
+        if not hits and len(words) == 2:
+            # Files often name people "Surname Firstname" ("Jackson Michael").
+            swapped = match_keys(f"{words[1]} {words[0]}", title)
+            hits = [index[k] for k in swapped if k in index]
+        return hits
+
     linked: list[tuple[str, int]] = []
     unlinked: dict[str, list[Any]] = defaultdict(list)
     for f in files:
@@ -344,31 +446,48 @@ def link(paths: Paths) -> dict[str, Any]:
             continue
         if f["origin"] == "matched" and (f["match_score"] or 0.0) < MATCHED_MIN_SCORE:
             continue
-        hits = [index[k] for k in match_keys(f["artist"], f["title"]) if k in index]
-        words = f["artist"].split()
-        if not hits and len(words) == 2:
-            # clean_midi often files people as "Surname Firstname" ("Jackson Michael").
-            hits = [
-                index[k] for k in match_keys(f"{words[1]} {words[0]}", f["title"]) if k in index
-            ]
+        hits = hits_of(f["artist"], f["title"])
+        key = song_key(f["artist"], f["title"])
+        plain = NUMBERED_RE.sub("", f["title"])
+        if not hits and plain != f["title"]:
+            hits = hits_of(f["artist"], plain)
+            if song_key(f["artist"], plain) in keys:
+                key = song_key(f["artist"], plain)
         if hits:
             linked.append((f["md5"], max(hits)[1]))
         else:
-            unlinked[song_key(f["artist"], f["title"])].append(f)
+            unlinked[key].append(f)
 
-    midi_only = {}
+    groups = {}
     for key, members in unlinked.items():
-        clean = [m for m in members if m["origin"] == "clean"]
+        named = [m for m in members if m["origin"] in NAMED_ORIGINS]
         if (
-            len(clean) >= MIDI_ONLY_MIN_CLEAN_VERSIONS
+            len(named) >= MIDI_ONLY_MIN_VERSIONS
             and not key.startswith("::")
             and not key.endswith("::")
         ):
-            midi_only[key] = (clean, members)
+            groups[key] = (named, members)
+    # clean_midi numbers the versions of a song itself; the other collection needs a look inside.
+    mixed = [k for k, (named, _) in groups.items() if any(m["origin"] != "clean" for m in named)]
+    with ProcessPoolExecutor(max_workers=_workers(workers)) as pool:
+        batches = [[_file(paths, m) for m in groups[k][0]] for k in mixed]
+        distinct = dict(
+            zip(mixed, pool.map(distinct_transcriptions, batches, chunksize=8), strict=True)
+        )
+    midi_only = {}
+    for key, (named, members) in groups.items():
+        clean = sum(m["origin"] == "clean" for m in named)
+        versions = max(clean, distinct.get(key, 0))
+        if versions >= MIDI_ONLY_MIN_VERSIONS:
+            midi_only[key] = (versions, named, members)
     with dbm.Tx(conn):
-        for key, (clean, members) in midi_only.items():
-            artist, title = clean[0]["artist"], clean[0]["title"]
-            score = 0.25 * min(1.0, len(clean) / 6.0)
+        conn.execute("UPDATE songs SET in_universe=0 WHERE origin='midi'")
+        for key, (versions, named, members) in midi_only.items():
+            # The spelling most files agree on, without version words.
+            names = Counter((m["artist"], title_core(m["title"])) for m in named)
+            names = {n: c for n, c in names.items() if song_key(*n) == key} or names
+            artist, title = max(names, key=names.__getitem__)
+            score = 0.25 * min(1.0, versions / 6.0)
             conn.execute(
                 "INSERT INTO songs(key, title, artist, year, score, popularity, signals, aliases, origin, in_universe)"
                 " VALUES (?, ?, ?, NULL, ?, 0, ?, ?, 'midi', 1) ON CONFLICT(key) DO UPDATE SET in_universe=1,"
@@ -378,7 +497,7 @@ def link(paths: Paths) -> dict[str, Any]:
                     title,
                     artist,
                     score,
-                    json.dumps({"midi_versions": len(clean)}),
+                    json.dumps({"midi_versions": versions}),
                     json.dumps(
                         sorted({(m["artist"], m["title"]) for m in members})[:12],
                         ensure_ascii=False,
@@ -401,6 +520,7 @@ def link(paths: Paths) -> dict[str, Any]:
         "linked_files": len(linked),
         "songs_with_midi": len({s for _, s in linked}),
         "midi_only_songs": len(midi_only),
+        "songs_with_copies_only": len(groups) - len(midi_only),
     }
     log.info("midi link: %s", info)
     return info
@@ -410,12 +530,11 @@ def extract(paths: Paths, workers: int | None = None, limit: int | None = None) 
     conn = dbm.connect(paths.db)
     dbm.stage_started(conn, "midi")
     rows = conn.execute(
-        "SELECT f.md5, f.path, s.id AS song_id FROM midi_files f JOIN songs s ON s.key=f.key"
+        "SELECT f.md5, f.path, f.origin, s.id AS song_id FROM midi_files f JOIN songs s ON s.key=f.key"
         " LEFT JOIN midi_melody m ON m.md5=f.md5 WHERE m.md5 IS NULL ORDER BY s.score DESC"
         + (" LIMIT ?" if limit else ""),
         ((limit,) if limit else ()),
     ).fetchall()
-    workers = workers or max(1, (os.cpu_count() or 4) - 4)
     t0 = time.time()
     done = ok = 0
     buffer: list[tuple] = []
@@ -431,12 +550,17 @@ def extract(paths: Paths, workers: int | None = None, limit: int | None = None) 
                 )
             buffer = []
 
-    with ProcessPoolExecutor(max_workers=workers) as pool:
-        futs = {pool.submit(analyze_file, str(paths.lmd / r["path"])): r for r in rows}
+    with ProcessPoolExecutor(max_workers=_workers(workers)) as pool:
+        futs = {pool.submit(analyze_file, _file(paths, r)): r for r in rows}
         for fut in as_completed(futs):
-            r = futs[fut]
+            r = futs.pop(fut)
             try:
                 res = fut.result()
+            except BrokenProcessPool:
+                # A killed worker takes the pool with it. The files left are not broken:
+                # stop here, so that the next run goes on with them.
+                flush()
+                raise
             except Exception as e:  # noqa: BLE001 - a crashed worker should not stop the stage
                 res = {"status": "error", "error": f"{type(e).__name__}: {e}"[:200]}
             phrases = res.get("phrases") or []

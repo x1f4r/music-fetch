@@ -196,10 +196,19 @@ def run(
         " WHERE s.in_universe=1"
     ).fetchall()
 
+    # A song added from MIDI files may turn out to be a known one under another spelling.
+    owner: dict[int, int] = {}
+    for r in sorted(rows, key=lambda r: (r["origin"] == "midi", -r["score"])):
+        if r["dz_status"] == "ok" and r["deezer_id"]:
+            owner.setdefault(r["deezer_id"], r["id"])
+
     records: list[tuple[float, dict[str, Any], dict[str, Any]]] = []
     verdicts: dict[str, int] = defaultdict(int)
     universe_by_decade: dict[str, int] = defaultdict(int)
     for r in rows:
+        if r["origin"] == "midi" and owner.get(r["deezer_id"], r["id"]) != r["id"]:
+            verdicts["duplicate_song"] += 1
+            continue
         year = _year(r["year"], r["release_date"])
         decade = f"{year // 10 * 10}s" if year else "unknown"
         universe_by_decade[decade] += 1

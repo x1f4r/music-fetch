@@ -71,7 +71,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("evergreen", help="themes, classics and children's songs that charts miss")
     p.add_argument("--file", type=Path, help="TOML list (default: the bundled evergreen.toml)")
 
-    p = sub.add_parser("midi", help="stage 4: Lakh MIDI melodies")
+    p = sub.add_parser("midi", help="stage 4: Lakh MIDI and Lyrics MIDI melodies")
     p.add_argument("--step", choices=["all", "catalog", "link", "extract"], default="all")
     p.add_argument("--workers", type=int)
     p.add_argument("--limit", type=int)
@@ -183,7 +183,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.step in ("all", "catalog"):
             out["catalog"] = midi.catalog(P)
         if args.step in ("all", "link"):
-            out["link"] = midi.link(P)
+            out["link"] = midi.link(P, workers=args.workers)
         if args.step in ("all", "extract"):
             out["extract"] = midi.extract(P, workers=args.workers, limit=args.limit)
     elif args.cmd == "validate":

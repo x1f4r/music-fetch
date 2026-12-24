@@ -40,6 +40,8 @@ wait "$pid_extract"
 # Second pass: transient errors, and unmatched songs once more.
 run resolve --retry-not-found >> "$LOGS/resolve.out" 2>&1
 run extract >> "$LOGS/extract.out" 2>&1
+# Goes on where a killed worker stopped the first pass; nothing to do otherwise.
+run midi --step extract >> "$LOGS/midi.out" 2>&1 || exit 1
 run years > "$LOGS/years.out" 2>&1
 
 # Full tracks of the most popular songs (YouTube; hours at a sustainable pace). Opt in with
