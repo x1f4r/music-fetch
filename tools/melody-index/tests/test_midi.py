@@ -128,10 +128,8 @@ def test_lyrics_midi_names():
         "Aretha Franklin",
         "A Very Long Title",
     )
-    assert _named(f"You'Ve Got What I Can'T --- D'Angelo --- {md5}") == (
-        "D'Angelo",
-        "You've Got What I Can't",
-    )
+    assert _named("I'M Sure You'Ve Won --- D'Angelo") == ("D'Angelo", "I'm Sure You've Won")
+    assert _named("LET'S GO --- Trick Daddy") == ("Trick Daddy", "LET'S GO")
     assert _named(f"Happiness --- Unknown --- {md5}") is None
     assert _named(f"  --- Unknown --- {md5}") is None
     assert _named("A Title Cut Off Before The Artist") is None

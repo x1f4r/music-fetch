@@ -283,7 +283,9 @@ def _named(stem: str) -> tuple[str, str] | None:
     title = DUP_SUFFIX_RE.sub("", " --- ".join(parts))
     if not title or not artist or artist.casefold() == "unknown":
         return None
-    return artist, CAPITAL_CONTRACTION_RE.sub(lambda m: m.group().lower(), title)
+    if not title.isupper():
+        title = CAPITAL_CONTRACTION_RE.sub(lambda m: m.group().lower(), title)
+    return artist, title
 
 
 def _file(paths: Paths, row: Any) -> str:
