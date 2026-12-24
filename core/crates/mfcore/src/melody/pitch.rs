@@ -8,7 +8,9 @@
 //!   third-largest hop peak so far, which ignores clicks), by at most +40 dB.
 //! - **Loudness gate.** The model reports any pitched sound; frames quieter than
 //!   −60 dBFS, or 40 dB below the loudest frame of the last 2 s (plus the 160 ms
-//!   lookahead), are unvoiced.
+//!   lookahead), are unvoiced. A quiet hum lowers the −60 dBFS with it, but never
+//!   into the background: a steady tone (mains, a fridge) or what still sounds in a
+//!   pause (a TV next door).
 //! - **Whistle path.** Whistles sit above the model's 2093.75 Hz ceiling. When
 //!   voiced frames sit above 1.2 kHz, pin at the ceiling, or the loud frames are
 //!   pure tones above 1.2 kHz, the 2× upsampled audio is fed to the model as if it
@@ -38,9 +40,27 @@ const MAX_GAIN: f32 = 100.0;
 const ABS_GATE_DB: f32 = -60.0;
 /// ...unless nothing louder than this much above it was heard: a quiet hum lowers the
 /// gate with it (how loud a hum arrives depends on the microphone's gain)...
-const GATE_HEADROOM_DB: f32 = 35.0;
+const GATE_HEADROOM_DB: f32 = 25.0;
 /// ...down to this. The model tracks hums at −80 dBFS as well as loud ones.
 const MIN_GATE_DB: f32 = -80.0;
+/// A pitch held this long (640 ms)...
+const TONE_FRAMES: usize = 40;
+/// ...within this many semitones and dB comes from a machine: 98 % of the stretches of a
+/// mains tone 8 dB above the room noise pass this, 1 % of those of real hums.
+const TONE_SEMITONES: f32 = 0.3;
+const TONE_RANGE_DB: f32 = 3.0;
+/// Frames less than this above such a tone are unvoiced.
+const TONE_MARGIN_DB: f32 = 6.0;
+/// A stretch this long (320 ms)...
+const PAUSE_FRAMES: usize = 20;
+/// ...with a pitch in this share of its frames...
+const PAUSE_PITCHED: f32 = 0.7;
+/// ...and this far below the loudest frame is the background in a pause.
+const PAUSE_DEPTH_DB: f32 = 18.0;
+/// Frames less than this above the quietest such stretch are unvoiced.
+const PAUSE_MARGIN_DB: f32 = 8.0;
+/// Frames the background is remembered for (10 s).
+const BACKGROUND_MEMORY: usize = 625;
 /// Frames this far below the loudest recent frame are unvoiced.
 const REL_GATE_DB: f32 = 40.0;
 /// Frames of history for the relative gate (2 s).
@@ -148,8 +168,8 @@ impl PitchTracker {
         let original = sanitize(samples);
         let scaled = normalize_level(&original);
         let raw = self.model.analyze(&scaled, self.threads)?;
-        let loud = Loudness::of(&original, raw.len());
-        let frames = gate(&raw, &loud);
+        let mut loud = Loudness::of(&original, raw.len());
+        let frames = gate(&raw, &mut loud);
         let mut vote = WhistleVote::default();
         for (f, frame) in frames.iter().enumerate() {
             let tonal = loud.is_loud_enough(f).then(|| tonal_peak(&*self.tonal_fft, &original, 0, f));
@@ -165,7 +185,7 @@ impl PitchTracker {
         }
         let slow = self.model.analyze(&up, self.threads)?;
         let raw: Vec<RawFrame> = (0..raw.len()).map(|f| slowed_frame(slow.get(factor * f).copied(), factor)).collect();
-        Ok(PitchAnalysis { frames: gate(&raw, &loud), whistle: true })
+        Ok(PitchAnalysis { frames: gate(&raw, &mut loud), whistle: true })
     }
 
     /// The reference package's frames (`SwiftF0.detect` at 16 kHz): no level
@@ -351,7 +371,7 @@ impl StreamingPitch {
                 break;
             }
             self.held.pop_front();
-            out.push(gate_frame(&self.loud, f, r));
+            out.push(gate_frame(&mut self.loud, f, r));
             self.emitted += 1;
         }
         out
@@ -488,6 +508,20 @@ struct Loudness {
     levels: Vec<f32>,
     /// The loudest frame up to and including each frame.
     loudest: Vec<f32>,
+    /// What the gate knows after the frames judged so far.
+    heard: Heard,
+}
+
+#[derive(Debug, Default)]
+struct Heard {
+    /// Per frame: whether it passed the gate.
+    passed: Vec<bool>,
+    /// Per frame: its pitch as a MIDI note, NaN without one.
+    pitches: Vec<f32>,
+    /// Per frame: the level of the pitched stretch that ends with it, infinite without one.
+    stretches: Vec<f32>,
+    /// Last frame and level of the newest machine tone.
+    tone: Option<(usize, f32)>,
 }
 
 impl Loudness {
@@ -508,31 +542,103 @@ impl Loudness {
         self.loudest.push(self.loudest.last().map_or(level, |l| l.max(level)));
     }
 
-    /// Whether frame `f` passes the gate, given loudness up to its lookahead.
+    /// Whether the judged frame `f` passed the gate.
     fn is_loud_enough(&self, f: usize) -> bool {
-        let Some(&level) = self.levels.get(f) else {
-            return false;
+        self.heard.passed.get(f).copied().unwrap_or(false)
+    }
+
+    /// Judge the next frame, given loudness up to its lookahead and its pitch, if any.
+    fn judge(&mut self, pitch: Option<f32>) -> bool {
+        let f = self.heard.passed.len();
+        self.heard.pitches.push(pitch.unwrap_or(f32::NAN));
+        let pass = match self.levels.get(f) {
+            Some(&level) => {
+                let lo = f.saturating_sub(GATE_HISTORY);
+                let hi = (f + LOOKAHEAD_FRAMES + 1).min(self.levels.len());
+                let recent = self.levels[lo..hi].iter().copied().fold(FLOOR_DB, f32::max);
+                let loudest = self.loudest[hi - 1];
+                let gate = (loudest - GATE_HEADROOM_DB).max(self.background(f, loudest));
+                level >= gate.clamp(MIN_GATE_DB, ABS_GATE_DB) && level >= recent - REL_GATE_DB
+            }
+            None => false,
         };
-        let lo = f.saturating_sub(GATE_HISTORY);
-        let hi = (f + LOOKAHEAD_FRAMES + 1).min(self.levels.len());
-        let recent = self.levels[lo..hi].iter().copied().fold(FLOOR_DB, f32::max);
-        let gate = (self.loudest[hi - 1] - GATE_HEADROOM_DB).clamp(MIN_GATE_DB, ABS_GATE_DB);
-        level >= gate && level >= recent - REL_GATE_DB
+        self.heard.passed.push(pass);
+        pass
+    }
+
+    /// The level frame `f` must reach to stand out from the background heard until then.
+    fn background(&mut self, f: usize, loudest: f32) -> f32 {
+        let stretch = self.stretch(f);
+        self.heard.stretches.push(stretch);
+        if let Some(level) = self.machine_tone(f) {
+            self.heard.tone = Some((f, level));
+        }
+        let mut gate = FLOOR_DB;
+        if let Some((at, level)) = self.heard.tone
+            && f - at <= BACKGROUND_MEMORY
+        {
+            gate = level + TONE_MARGIN_DB;
+        }
+        let recent = &self.heard.stretches[f.saturating_sub(BACKGROUND_MEMORY)..];
+        let quietest = recent.iter().copied().fold(f32::INFINITY, f32::min);
+        if quietest <= loudest - PAUSE_DEPTH_DB {
+            gate = gate.max(quietest + PAUSE_MARGIN_DB);
+        }
+        gate
+    }
+
+    /// Level of the frames up to `f` if they hold one pitch too steadily for a voice,
+    /// below the normal gate (above it a held note is as likely as a machine).
+    fn machine_tone(&self, f: usize) -> Option<f32> {
+        let start = (f + 1).checked_sub(TONE_FRAMES)?;
+        let pitches = &self.heard.pitches[start..=f];
+        let levels = &self.levels[start..=f];
+        let steady =
+            pitches.iter().all(|p| p.is_finite()) && range(pitches) <= TONE_SEMITONES && range(levels) <= TONE_RANGE_DB;
+        steady.then(|| mean_level(levels)).filter(|&l| l < ABS_GATE_DB)
+    }
+
+    /// Level of the short stretch up to `f` if most of it is pitched; silence and what
+    /// the gate drops anyway don't count.
+    fn stretch(&self, f: usize) -> f32 {
+        let Some(start) = (f + 1).checked_sub(PAUSE_FRAMES) else {
+            return f32::INFINITY;
+        };
+        let levels = &self.levels[start..=f];
+        let pitched = self.heard.pitches[start..=f].iter().filter(|p| p.is_finite()).count();
+        let counts = pitched as f32 >= PAUSE_PITCHED * PAUSE_FRAMES as f32 && levels.iter().all(|&l| l >= MIN_GATE_DB);
+        if counts { mean_level(levels) } else { f32::INFINITY }
     }
 }
 
-fn gate_frame(loud: &Loudness, f: usize, r: RawFrame) -> FrameDetail {
-    let pass = loud.is_loud_enough(f);
+/// Largest minus smallest value.
+fn range(values: &[f32]) -> f32 {
+    let (lo, hi) = values.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), &v| (lo.min(v), hi.max(v)));
+    hi - lo
+}
+
+/// Level of the mean power of frames.
+fn mean_level(levels: &[f32]) -> f32 {
+    let power = levels.iter().map(|l| 10f32.powf(l / 10.0)).sum::<f32>() / levels.len() as f32;
+    10.0 * power.log10()
+}
+
+/// Frames must come in order: the gate learns the background from them.
+fn gate_frame(loud: &mut Loudness, f: usize, r: RawFrame) -> FrameDetail {
+    let pitched = r.confidence >= VOICED_CONFIDENCE && r.hz.is_finite() && r.hz > 0.0;
+    let pass = loud.judge(pitched.then(|| hz_to_midi(r.hz)));
     FrameDetail {
         t_ms: f as u64 * FRAME_MS,
         hz: r.hz,
         confidence: if pass { r.confidence } else { 0.0 },
         loudness_db: loud.levels.get(f).copied().unwrap_or(FLOOR_DB),
-        voiced: pass && r.confidence >= VOICED_CONFIDENCE && r.hz.is_finite() && r.hz > 0.0,
+        voiced: pass && pitched,
     }
 }
 
-fn gate(raw: &[RawFrame], loud: &Loudness) -> Vec<FrameDetail> {
+/// Gate a whole clip.
+fn gate(raw: &[RawFrame], loud: &mut Loudness) -> Vec<FrameDetail> {
+    loud.heard = Heard::default();
     raw.iter().enumerate().map(|(f, &r)| gate_frame(loud, f, r)).collect()
 }
 

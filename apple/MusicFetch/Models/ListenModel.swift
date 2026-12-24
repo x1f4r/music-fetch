@@ -577,7 +577,8 @@ final class ListenModel {
             words?.activate()
             withAnimation(app.motion(.hero)) { impression = true }
             self.notice = nil
-            announce(Copy.keepGoing)
+            // The melody search may also find out after the microphone stopped.
+            if stage == .listening { announce(Copy.keepGoing) }
         case .keepGoing:
             setNotice(.keepGoing, announcement: Copy.keepGoing)
         case .rateLimited(let retryInMs):
