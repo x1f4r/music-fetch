@@ -54,6 +54,10 @@ class Paths:
         return self.data / "lmd"
 
     @property
+    def lyrics_midi(self) -> Path:
+        return self.data / "lyrics_midi"
+
+    @property
     def rmvpe_weights(self) -> Path:
         return self.data / "models" / "rmvpe.pt"
 

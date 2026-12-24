@@ -63,6 +63,9 @@ This document describes the behaviour the types cannot express.
   top answer scoring ≥ 0.8 that the previous search also had on top), after a phrase
   (≥ 8 s voiced, then a 1.5 s pause), after a 5 s pause, or at 30 s. Without it, only
   `finish()` and the 30 s limit stop it.
+- In `Auto`, `Notice::ImpressionDetected` can arrive late, even after capture ended: a hum
+  that sounded like a recording is searched too, and becomes an impression once its melody
+  is recognized.
 - `live_candidates: true` makes each search's melody candidates arrive as
   `Candidates { is_final: false }` while the phase is still `Listening`. They are
   provisional: melody only, not enriched (no artwork yet), and each list replaces the

@@ -1,7 +1,26 @@
+import json
+import os
+from concurrent.futures.process import BrokenProcessPool
+
 import numpy as np
 import pretty_midi
+import pytest
 
-from melody_index.midi import analyze_file, melody_score, skyline, track_features
+from melody_index import db as dbm
+from melody_index.config import Paths
+from melody_index.export import run as export
+from melody_index.midi import (
+    _named,
+    analyze_file,
+    catalog,
+    distinct_transcriptions,
+    extract,
+    link,
+    melody_score,
+    skyline,
+    track_features,
+)
+from melody_index.normalize import song_key
 
 
 def _melody_notes(n=64, base=67):
@@ -84,3 +103,174 @@ def test_arpeggio_loses_to_stepwise_melody():
     fm = track_features(1, "", 73, mel, 60.0, np.zeros(0))
     assert fa.stepwise < 0.2 and fm.stepwise > 0.8
     assert melody_score(fm) > melody_score(fa) + 1
+
+
+def _write_midi(path, base=60, seed=0, notes=64, velocity=90):
+    """A random tune: another ``seed`` is another transcription, the rest only changes the file."""
+    pm = pretty_midi.PrettyMIDI(initial_tempo=120)
+    lead = pretty_midi.Instrument(program=65, name="Melody")
+    rng = np.random.default_rng(seed)
+    for i, p in enumerate((base + rng.integers(0, 12, 64))[:notes]):
+        lead.notes.append(
+            pretty_midi.Note(velocity=velocity, pitch=int(p), start=i * 0.5, end=i * 0.5 + 0.4)
+        )
+    pm.instruments.append(lead)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pm.write(str(path))
+
+
+def test_lyrics_midi_names():
+    md5 = "bd67d3a19a130ea750b8587ce9d309d8"
+    assert _named(f"Never Understand --- Angra --- {md5}") == ("Angra", "Never Understand")
+    assert _named("Never Understand --- Angra") == ("Angra", "Never Understand")
+    assert _named(f"Dreams.2 --- The Cranberries --- {md5}") == ("The Cranberries", "Dreams")
+    assert _named("A Very Long Title --- Aretha Franklin --- 5b00c37d53a4") == (
+        "Aretha Franklin",
+        "A Very Long Title",
+    )
+    assert _named("I'M Sure You'Ve Won --- D'Angelo") == ("D'Angelo", "I'm Sure You've Won")
+    assert _named("LET'S GO --- Trick Daddy") == ("Trick Daddy", "LET'S GO")
+    assert _named(f"Happiness --- Unknown --- {md5}") is None
+    assert _named(f"  --- Unknown --- {md5}") is None
+    assert _named("A Title Cut Off Before The Artist") is None
+
+
+def test_copies_of_a_transcription_count_once(tmp_path):
+    files = {
+        "original": {},
+        "saved_again": {"velocity": 60},
+        "transposed": {"base": 65},
+        "clip": {"notes": 44},
+        "other": {"seed": 1},
+    }
+    for name, change in files.items():
+        _write_midi(tmp_path / name, **change)
+    (tmp_path / "broken").write_bytes(b"MThd nonsense")
+    assert distinct_transcriptions([str(tmp_path / n) for n in list(files)[:4]]) == 1
+    assert distinct_transcriptions([str(tmp_path / n) for n in [*files, "broken"]]) == 2
+
+
+def _library(tmp_path, *files, songs=("Adele/Hello",)):
+    """A build root with collection files (path, seed) and universe songs, catalogued and linked."""
+    paths = Paths(tmp_path)
+    for i, (path, seed) in enumerate(files):
+        _write_midi(paths.lmd.parent / path, seed=seed, velocity=40 + i)
+    conn = dbm.connect(paths.db)
+    for i, song in enumerate(songs, 1):
+        artist, title = song.split("/")
+        conn.execute(
+            "INSERT INTO songs(id, key, title, artist, score) VALUES (?, ?, ?, ?, 0.9)",
+            (i, song_key(artist, title), title, artist),
+        )
+    return paths, conn
+
+
+def test_named_collections_deepen_and_add_songs(tmp_path):
+    paths, conn = _library(
+        tmp_path,
+        ("lmd/clean_midi/Kate Bush/Jig Of Life.mid", 1),
+        ("lyrics_midi/Raw/A/Jig of Life --- Kate Bush --- 00.mid", 2),
+        ("lyrics_midi/Raw/A/Hello --- Adele --- 01.mid", 3),
+        # One transcription saved twice adds no song.
+        ("lyrics_midi/Raw/A/Videotape --- Radiohead --- 02.mid", 4),
+        ("lyrics_midi/Raw/B/Videotape.1 --- Radiohead --- 03.mid", 4),
+        ("lyrics_midi/Raw/B/Hello --- Unknown --- 04.mid", 5),
+    )
+    # The same file twice is catalogued once.
+    raw = paths.lyrics_midi / "Raw"
+    (raw / "B" / "Hello --- Adele.mid").write_bytes(
+        (raw / "A" / "Hello --- Adele --- 01.mid").read_bytes()
+    )
+
+    info = catalog(paths)
+    assert (info["clean_files"], info["lyrics_midi_files"], info["distinct_md5"]) == (1, 4, 5)
+    for _ in range(2):  # linking again changes nothing
+        info = link(paths, workers=1)
+        assert (info["songs_with_midi"], info["midi_only_songs"]) == (2, 1)
+        assert info["songs_with_copies_only"] == 1
+    songs = {r["key"]: r for r in conn.execute("SELECT * FROM songs WHERE in_universe=1")}
+    assert set(songs) == {"adele::hello", "katebush::jigoflife"}
+    assert songs["katebush::jigoflife"]["origin"] == "midi"
+
+    assert extract(paths, workers=1)["ok"] == 3
+    counts = conn.execute(
+        "SELECT song_id, COUNT(*) AS n FROM midi_melody WHERE status='ok' GROUP BY song_id"
+    )
+    assert {r["song_id"]: r["n"] for r in counts} == {1: 1, songs["katebush::jigoflife"]["id"]: 2}
+
+
+def test_a_trailing_number_belongs_to_the_title_only_if_nothing_else_fits(tmp_path):
+    paths, conn = _library(
+        tmp_path,
+        ("lyrics_midi/Raw/Hello 2 --- Adele --- 00.mid", 1),
+        ("lyrics_midi/Raw/Creep --- Radiohead --- 01.mid", 2),
+        ("lyrics_midi/Raw/Creep  3 --- Radiohead --- 02.mid", 3),
+        ("lyrics_midi/Raw/Route 66 --- Nat King Cole --- 03.mid", 4),
+        ("lyrics_midi/Raw/Route 66 --- Nat King Cole --- 04.mid", 5),
+        ("lyrics_midi/Raw/Summer Of 69 --- Bryan Adams --- 05.mid", 6),
+    )
+    conn.execute(
+        "INSERT INTO songs(id, key, title, artist, score) VALUES"
+        " (2, 'bryanadams::summerof69', 'Summer Of 69', 'Bryan Adams', 0.8)"
+    )
+    catalog(paths)
+    link(paths, workers=1)
+    linked = {r["path"].split(" --- ")[0]: r["key"] for r in conn.execute("SELECT * FROM midi_files")}
+    assert linked == {
+        "Raw/Hello 2": "adele::hello",
+        "Raw/Creep": "radiohead::creep",
+        "Raw/Creep  3": "radiohead::creep",
+        "Raw/Route 66": "natkingcole::route66",
+        "Raw/Summer Of 69": "bryanadams::summerof69",
+    }
+    added = conn.execute("SELECT title FROM songs WHERE origin='midi' ORDER BY title").fetchall()
+    assert [r["title"] for r in added] == ["Creep", "Route 66"]
+
+
+def test_a_killed_worker_leaves_the_other_files_for_the_next_run(tmp_path, monkeypatch):
+    paths, conn = _library(tmp_path, ("lyrics_midi/Raw/Hello --- Adele --- 00.mid", 1))
+    catalog(paths)
+    link(paths, workers=1)
+    with monkeypatch.context() as m:
+        m.setattr("melody_index.midi.analyze_file", _die)
+        with pytest.raises(BrokenProcessPool):
+            extract(paths, workers=1)
+    assert conn.execute("SELECT COUNT(*) FROM midi_melody").fetchone()[0] == 0
+    assert extract(paths, workers=1)["ok"] == 1
+
+
+def test_a_failed_link_keeps_the_added_songs(tmp_path, monkeypatch):
+    paths, conn = _library(
+        tmp_path,
+        ("lyrics_midi/Raw/Creep --- Radiohead --- 00.mid", 1),
+        ("lyrics_midi/Raw/Creep --- Radiohead --- 01.mid", 2),
+    )
+    catalog(paths)
+    link(paths, workers=1)
+    monkeypatch.setattr("melody_index.midi.distinct_transcriptions", _die)
+    with pytest.raises(BrokenProcessPool):
+        link(paths, workers=1)
+    added = conn.execute("SELECT in_universe FROM songs WHERE origin='midi'").fetchall()
+    assert [r["in_universe"] for r in added] == [1]
+
+
+def _die(path):
+    os._exit(1)
+
+
+def test_an_added_song_known_under_another_spelling_is_left_out(tmp_path):
+    paths, conn = _library(tmp_path, songs=("Frank Sinatra/My Way", "Sinatra/My Way", "Sinatra/Misty"))
+    conn.execute("UPDATE songs SET origin='midi', score=0.95 WHERE id > 1")
+    phrases = json.dumps([{"source": "preview", "start_ms": 0, "notes": [[60, 0, 300]]}])
+    for song, deezer in ((1, 7), (2, 7), (3, 8)):
+        conn.execute("INSERT INTO deezer(song_id, status, deezer_id) VALUES (?, 'ok', ?)", (song, deezer))
+        conn.execute(
+            "INSERT INTO preview_melody(song_id, status, phrases) VALUES (?, 'ok', ?)", (song, phrases)
+        )
+    paths.out.mkdir()
+    export(paths, date="x")
+    out = [json.loads(line) for line in (paths.out / "melody-songs-x.jsonl").read_text().splitlines()]
+    assert sorted((r["artist"], r["title"]) for r in out) == [
+        ("Frank Sinatra", "My Way"),
+        ("Sinatra", "Misty"),
+    ]

@@ -456,7 +456,7 @@ States mirror §6.1 with these platform differences:
 - The "add tile" offer waits until the stage has been idle for a second, never over a listen the user just asked for.
 - A tile or widget match while the stage is on screen opens the session there instead of notifying.
 - While humming (microphone listens, `live_candidates`), a Strong or Possible top answer of the progressive search replaces the dimmed source toggles in the action row: a `surfaceContainerHigh` chip (24dp radius, ≥ 48dp tall, ≤ 400dp wide) with the contour mark, "Sounds like" (`labelMedium` onSurfaceVariant) over title (`titleSmall`) · artist (`bodyMedium` onSurfaceVariant, gives way first), and the tier tag. Long shots are not named. Each new list replaces it (150 ms cross-fade; none on the low-power path), an empty one removes it, and it stays while the final pass runs. It is not a live region; TalkBack reads "Sounds like ‹title› by ‹artist›, ‹tier›" when focused, and a tap stops listening like the button. Only the final list opens §6.4.
-- A hum (or a microphone listen that turned into humming) that found nothing offers "Try Google" second, after "Hum again", when the Google app can open its song search (`com.google.android.googlequicksearchbox.MUSIC_SEARCH`, the screen its own "Search a song" button opens); nothing takes its place otherwise.
+- A hum or a microphone listen that found nothing offers "Try Google" second, after "Hum again" or "Try again", when the Google app can open its song search (`com.google.android.googlequicksearchbox.MUSIC_SEARCH`, the screen its own "Search a song" button opens); nothing takes its place otherwise.
 
 ### 6.3 Result (matched track) — both platforms
 

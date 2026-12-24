@@ -76,13 +76,22 @@ class HumRulesTest {
     }
 
     @Test
-    fun `recorded music keeps its own suggestions`() {
-        for (source in listOf(ListenSource.Microphone, ListenSource.Phone)) {
-            for (reason in NoMatchReason.entries) {
-                assertEquals(suggestions(reason, source), suggestions(reason, source, google = true))
-            }
+    fun `a microphone listen that found nothing offers Google second`() {
+        assertEquals(
+            listOf(TryAgain, TryGoogle, HumIt, TypeLyric),
+            suggestions(NoMatchReason.NOT_FOUND, ListenSource.Microphone, google = true),
+        )
+        assertEquals(listOf(TryAgain, TryGoogle, HumIt), suggestions(NoMatchReason.TOO_QUIET, ListenSource.Microphone, google = true))
+        assertEquals(listOf(TryAgain, HumIt, TypeLyric), suggestions(NoMatchReason.NOT_FOUND, ListenSource.Microphone, google = false))
+        assertEquals(listOf(UseMicrophone, HumIt), suggestions(NoMatchReason.CAPTURE_SILENT, ListenSource.Microphone, google = true))
+    }
+
+    @Test
+    fun `phone audio keeps its own suggestions`() {
+        // Google listens to the microphone, not to what the phone plays.
+        for (reason in NoMatchReason.entries) {
+            assertEquals(suggestions(reason, ListenSource.Phone), suggestions(reason, ListenSource.Phone, google = true))
         }
-        assertEquals(listOf(TryAgain, HumIt, TypeLyric), suggestions(NoMatchReason.NOT_FOUND, ListenSource.Microphone, google = true))
     }
 
     @Test

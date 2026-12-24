@@ -28,6 +28,7 @@ private data class Component(val name: String, val license: String, val url: Str
 private val components = listOf(
     Component("Music Fetch engine (mfcore)", "MIT", "https://github.com/x1f4r/music-fetch"),
     Component("SwiftF0 pitch model", "MIT", "https://github.com/lars76/swift-f0"),
+    Component("Melody library", "CC BY 4.0 / CC BY-NC-SA 4.0", "https://github.com/x1f4r/music-fetch/blob/main/THIRD_PARTY_NOTICES.md#melody-library"),
     Component("Android Jetpack and Jetpack Compose", "Apache 2.0", "https://developer.android.com/jetpack"),
     Component("Material Components for Compose", "Apache 2.0", "https://developer.android.com/jetpack/androidx/releases/compose-material3"),
     Component("Kotlin, kotlinx.coroutines, kotlinx.serialization", "Apache 2.0", "https://kotlinlang.org"),

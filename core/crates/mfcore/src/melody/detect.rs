@@ -52,6 +52,10 @@ const SCALES: [f32; FEATURES] = [0.1743, 0.1468, 0.0261, 0.0413, 6.8719, 0.2406,
 const DECIDE_THRESHOLD: f32 = 0.7384;
 /// Early verdicts need this much certainty.
 const EARLY_CONFIDENCE: f32 = 0.93;
+/// Up to this P(impression) over everything heard, a music verdict is beyond doubt: 42
+/// unknown synthetic songs stay below 0.15 over 30 s, while of the 41 real hums that were
+/// taken for music (clean, quiet or noisy) and whose melody is found, 40 lie above it.
+const CLEAR_RECORDING: f32 = 0.2;
 
 /// Number of model features.
 pub const FEATURES: usize = 10;
@@ -150,6 +154,13 @@ impl ImpressionDetector {
     /// is very likely recorded music, None while undecided.
     pub fn verdict(&self) -> Option<bool> {
         self.verdict
+    }
+
+    /// The verdict is music, and everything heard so far leaves no doubt. A music verdict
+    /// without this may well be a hum: one held steadily without a breath, a quiet one or
+    /// one in a noisy room (at 10 dB SNR 80 % of real hums are taken for music).
+    pub fn is_clear_recording(&self) -> bool {
+        self.verdict == Some(false) && self.probability().is_some_and(|p| p <= CLEAR_RECORDING)
     }
 
     /// Current P(impression), once there is anything to judge.

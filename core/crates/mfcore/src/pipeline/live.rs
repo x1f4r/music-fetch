@@ -26,8 +26,8 @@ use crate::error::{MfError, Result};
 use crate::melody::pitch::FrameDetail;
 use crate::melody::{ImpressionDetector, StreamingPitch};
 use crate::model::{
-    CaptureSource, Evidence, ListenMode, ListenOptions, NoMatchReason, Notice, Outcome, Phase, PitchFrame, Segment,
-    SegmentKind, SessionKind, SpeechTranscript, Tier,
+    CandidateTier, CaptureSource, Evidence, ListenMode, ListenOptions, NoMatchReason, Notice, Outcome, Phase,
+    PitchFrame, Segment, SegmentKind, SessionKind, SpeechTranscript, Tier,
 };
 use crate::pipeline::ctx::SessionCtx;
 use crate::pipeline::hum;
@@ -80,6 +80,10 @@ const SEARCH_MIN_VOICED_MS: u64 = KEEP_GOING_MS;
 /// two searches in a row agree on, ends the capture early.
 const CONFIDENT_SCORE: f32 = 0.8;
 const CONFIDENT_RUNNER_UP: f32 = 0.1;
+/// `Auto`: from here on the melody is searched too when the detector is not sure that
+/// the input is a recording. A steady hum or whistle without breaths looks like one
+/// (about 7 % of real hums do), and the first recording queries have failed by now.
+const MELODY_ANYWAY_AT_MS: u64 = 8_000;
 /// Finishing runs one more query when the last one is older than this.
 const FINAL_QUERY_AGE_MS: u64 = 4_000;
 const MIN_AUDIBLE_MS: u64 = 3_000;
@@ -450,6 +454,8 @@ struct Live {
     shazam_error_noticed: bool,
     matched: Option<(RecognitionHit, u64)>,
     impression_at_ms: Option<u64>,
+    /// The search that found a melody in what sounded like a recording.
+    answer: Option<hum::MelodySearch>,
 }
 
 impl Live {
@@ -495,6 +501,7 @@ impl Live {
             shazam_error_noticed: false,
             matched: None,
             impression_at_ms: if mode == ListenMode::Hum { Some(0) } else { None },
+            answer: None,
         }
     }
 
@@ -706,10 +713,13 @@ impl Live {
             }
         }
         if self.mode == ListenMode::Auto && self.impression_at_ms.is_none() && self.impression_verdict() == Some(true) {
-            self.impression_at_ms = Some(elapsed);
-            self.pending_query = false;
-            self.ctx.emitter.notice(Notice::ImpressionDetected);
+            self.become_impression();
             self.notify_missing_index();
+        }
+        // The melody is known although it sounded like a recording. A recognizer call
+        // still running may know the recording itself, so it answers first.
+        if self.recording_rules() && self.melody_is_known() && self.shazam.is_none() && self.paid.is_none() {
+            self.become_impression();
         }
         if self.recording_rules() {
             while self.next_query < QUERY_TIMES_MS.len() && elapsed >= QUERY_TIMES_MS[self.next_query] {
@@ -725,11 +735,21 @@ impl Live {
                 self.paid_started = true;
                 self.issue_paid();
             }
+            if elapsed >= MELODY_ANYWAY_AT_MS && self.may_be_impression() {
+                self.issue_search();
+            }
         } else {
             self.issue_search();
             self.keep_going_hint();
         }
         self.update_inflight();
+    }
+
+    /// From here on the session follows the impression rules.
+    fn become_impression(&mut self) {
+        self.impression_at_ms = Some(self.elapsed_ms());
+        self.pending_query = false;
+        self.ctx.emitter.notice(Notice::ImpressionDetected);
     }
 
     /// Start a progressive melody search when one is due.
@@ -779,7 +799,8 @@ impl Live {
         {
             self.confident = true;
         }
-        if self.options.live_candidates {
+        // A session that still looks for a recording keeps its melody answers to itself.
+        if self.options.live_candidates && self.impression_at_ms.is_some() {
             let candidates = hum::melody_candidates(&result.matches);
             // An empty list clears a previous one.
             if !candidates.is_empty() || self.shown_candidates {
@@ -811,6 +832,21 @@ impl Live {
             None => {
                 self.detector = None;
                 None
+            }
+        }
+    }
+
+    /// `Auto`, and nothing says for certain that the input is a recording.
+    fn may_be_impression(&mut self) -> bool {
+        if self.mode != ListenMode::Auto {
+            return false;
+        }
+        let Some(detector) = self.detector.as_ref() else { return false };
+        match guarded("impression detector", || detector.is_clear_recording()) {
+            Some(clear) => !clear,
+            None => {
+                self.detector = None;
+                false
             }
         }
     }
@@ -856,15 +892,24 @@ impl Live {
         if self.confident {
             return Some(Stop::Confident);
         }
+        self.phrase_is_over().then_some(Stop::Impression)
+    }
+
+    /// Enough was hummed, and then a pause.
+    fn phrase_is_over(&mut self) -> bool {
         let voiced = self.voiced_ms();
         let pause = self.pause_ms().unwrap_or(0);
-        if voiced >= IMPRESSION_MIN_VOICED_MS && pause >= IMPRESSION_PAUSE_MS {
-            return Some(Stop::Impression);
-        }
-        if voiced >= IMPRESSION_LONG_PAUSE_VOICED_MS && pause >= IMPRESSION_LONG_PAUSE_MS {
-            return Some(Stop::Impression);
-        }
-        None
+        (voiced >= IMPRESSION_MIN_VOICED_MS && pause >= IMPRESSION_PAUSE_MS)
+            || (voiced >= IMPRESSION_LONG_PAUSE_VOICED_MS && pause >= IMPRESSION_LONG_PAUSE_MS)
+    }
+
+    /// The progressive search is confident, or the phrase is over and its answer is worth
+    /// showing.
+    fn melody_is_known(&mut self) -> bool {
+        self.confident
+            || (self.options.auto_stop
+                && self.searched.as_ref().and_then(|s| s.top).is_some_and(|(_, score)| worth_showing(score))
+                && self.phrase_is_over())
     }
 
     /// Clip of the newest `ms` of capture.
@@ -1015,16 +1060,80 @@ impl Live {
                 return;
             }
         }
+        if self.may_be_impression() && self.melody_answers().await {
+            self.become_impression();
+            self.finish_impression(stop).await;
+            return;
+        }
+        if self.ctx.cancel.is_canceled() {
+            return;
+        }
         let reason = self.no_match_reason(false);
         self.ctx.emitter.finished(Outcome::NoMatch { reason }, SessionUpdate::default());
     }
 
-    async fn finish_impression(&mut self, stop: Stop) {
+    /// Before a microphone session gives up on a recording: does the capture hold a
+    /// melody the index knows? Only an answer worth showing counts (Possible or
+    /// better): the input may be music or talk after all. The search is kept for
+    /// [`finish_impression`](Self::finish_impression).
+    async fn melody_answers(&mut self) -> bool {
+        if self.voiced_ms() < KEEP_GOING_MS || self.ctx.engine.melody_index().is_none() {
+            return false;
+        }
+        let input = self.melody_input().await;
+        let Some(result) = hum::search_melody(&self.ctx, &self.capture, input).await else { return false };
+        let found = result.matches.first().is_some_and(|m| worth_showing(m.score));
+        self.answer = Some(result);
+        found
+    }
+
+    /// Track the pitch of the last captured samples (nothing to do the second time).
+    fn end_pitch(&mut self) {
         if let Some(pitch) = self.pitch.as_mut()
             && let Some(rest) = guarded("pitch tracking", || pitch.finish_detailed())
         {
             self.details.extend(rest);
         }
+    }
+
+    /// What the final melody search runs on. Ends pitch tracking and waits for a
+    /// progressive search that is still running.
+    async fn melody_input(&mut self) -> hum::MelodyInput {
+        if let Some(result) = self.answer.take() {
+            return hum::MelodyInput::Searched(result);
+        }
+        self.end_pitch();
+        // A search still running may cover the whole capture.
+        if let Some((frames, task)) = self.search.take() {
+            match task.await {
+                Ok(Some(result)) => self.take_search(frames, result),
+                Ok(None) => {}
+                Err(e) => tracing::error!("progressive melody search failed: {e}"),
+            }
+        }
+        // The streaming frames are the batch analysis's unless the stream took the
+        // whistle path, which it cannot revise: a hissy onset, sibilants or whistles
+        // near 1.2 kHz can switch it where the batch analysis, voting on the whole
+        // clip, would not. Then (or when the tracker failed) the whole capture is
+        // tracked again. Otherwise the last progressive search is the answer when
+        // nothing was voiced after it, and the final search runs on the streaming
+        // frames. A confident search is the answer either way (none starts after it):
+        // what was sung while it ran must not talk the engine out of it.
+        let direct = self.pitch.as_ref().is_some_and(|p| !p.is_whistle());
+        match self.searched.take() {
+            Some(s)
+                if self.confident
+                    || (direct && !self.details[s.frames.min(self.details.len())..].iter().any(|f| f.voiced)) =>
+            {
+                hum::MelodyInput::Searched(s.result)
+            }
+            _ if direct && !self.details.is_empty() => hum::MelodyInput::Frames(std::mem::take(&mut self.details)),
+            _ => hum::MelodyInput::Track,
+        }
+    }
+
+    async fn finish_impression(&mut self, stop: Stop) {
+        self.end_pitch();
         let voiced = self.voiced_ms();
         let kind = Some(SessionKind::Hum);
         // Too little to answer with: ask for more instead of guessing.
@@ -1037,34 +1146,8 @@ impl Live {
             return;
         }
         self.ctx.emitter.flush_pitch();
-        // A search still running may cover the whole capture.
-        if let Some((frames, task)) = self.search.take() {
-            match task.await {
-                Ok(Some(result)) => self.take_search(frames, result),
-                Ok(None) => {}
-                Err(e) => tracing::error!("progressive melody search failed: {e}"),
-            }
-        }
         tracing::debug!(?stop, voiced, "impression finished");
-        // The streaming frames are the batch analysis's unless the stream took the
-        // whistle path, which it cannot revise: a hissy onset, sibilants or whistles
-        // near 1.2 kHz can switch it where the batch analysis, voting on the whole
-        // clip, would not. Then (or when the tracker failed) the whole capture is
-        // tracked again. Otherwise the last progressive search is the answer when
-        // nothing was voiced after it, and the final search runs on the streaming
-        // frames. A confident search is the answer either way (none starts after it):
-        // what was sung while it ran must not talk the engine out of it.
-        let direct = self.pitch.as_ref().is_some_and(|p| !p.is_whistle());
-        let melody = match self.searched.take() {
-            Some(s)
-                if self.confident
-                    || (direct && !self.details[s.frames.min(self.details.len())..].iter().any(|f| f.voiced)) =>
-            {
-                hum::MelodyInput::Searched(s.result)
-            }
-            _ if direct && !self.details.is_empty() => hum::MelodyInput::Frames(std::mem::take(&mut self.details)),
-            _ => hum::MelodyInput::Track,
-        };
+        let melody = self.melody_input().await;
         let capture = std::mem::take(&mut self.capture);
         let transcripts = self.input.transcripts();
         // Transcripts the app pushed replace asking its recognizer afterwards.
@@ -1213,6 +1296,11 @@ fn speech_share(block_db: &[f32], frames: &[PitchFrame]) -> f32 {
         start += SPEECH_HOP;
     }
     if audible == 0 { 0.0 } else { speech as f32 / audible as f32 }
+}
+
+/// Whether a melody answer may turn what sounded like a recording into an impression.
+fn worth_showing(score: f32) -> bool {
+    hum::tier(score) != CandidateTier::LongShot
 }
 
 fn speech_like(window_db: &[f32], frames: &[&PitchFrame]) -> bool {
