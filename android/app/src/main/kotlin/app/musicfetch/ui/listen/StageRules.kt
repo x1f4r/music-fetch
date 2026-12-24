@@ -17,8 +17,9 @@ enum class Suggestion { TryAgain, HumAgain, HumIt, TypeLyric, UseMicrophone, Try
  * The no-match actions for [reason] after listening with [last] (docs/design/DESIGN.md §5.4),
  * most useful first. A hum is retried as a hum; the other sources offer humming instead. Never
  * two actions that do the same thing. [google]: Google's own song search can be opened
- * ([app.musicfetch.platform.GoogleSongSearch]); it is the second choice after a hum that found
- * nothing.
+ * ([app.musicfetch.platform.GoogleSongSearch]); it is the second choice after a hum or a
+ * microphone listen that found nothing (it knows both hums and recordings). Phone audio is
+ * nothing it could hear.
  */
 fun suggestions(reason: NoMatchReason, last: ListenSource, google: Boolean = false): List<Suggestion> {
     if (last == ListenSource.Hum) {
@@ -30,15 +31,18 @@ fun suggestions(reason: NoMatchReason, last: ListenSource, google: Boolean = fal
             // The microphone is never silenced by another app.
             NoMatchReason.CAPTURE_SILENT -> return listOf(Suggestion.HumAgain)
         }
-        return if (google) actions.take(1) + Suggestion.TryGoogle + actions.drop(1) else actions
+        return if (google) actions.withGoogle() else actions
     }
-    return when (reason) {
+    val actions = when (reason) {
         NoMatchReason.NOT_FOUND -> listOf(Suggestion.TryAgain, Suggestion.HumIt, Suggestion.TypeLyric)
         NoMatchReason.TOO_QUIET, NoMatchReason.NOISY, NoMatchReason.MOSTLY_SPEECH, NoMatchReason.TOO_SHORT ->
             listOf(Suggestion.TryAgain, Suggestion.HumIt)
-        NoMatchReason.CAPTURE_SILENT -> listOf(Suggestion.UseMicrophone, Suggestion.HumIt)
+        NoMatchReason.CAPTURE_SILENT -> return listOf(Suggestion.UseMicrophone, Suggestion.HumIt)
     }
+    return if (google && last == ListenSource.Microphone) actions.withGoogle() else actions
 }
+
+private fun List<Suggestion>.withGoogle(): List<Suggestion> = take(1) + Suggestion.TryGoogle + drop(1)
 
 /**
  * The source a finished live session used. A microphone listen that turned into humming or
