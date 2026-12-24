@@ -151,6 +151,11 @@ jobs:
           restore-keys: |
             apple-core-arm64-fast-v3-${{ hashFiles('core/Cargo.lock', 'core/rust-toolchain.toml') }}-
             apple-core-arm64-fast-v3-
+      # Without an exact match the restored build is from other engine sources, which
+      # Cargo can miss because it compares mtimes (see the macos job in ci.yml).
+      - name: Rebuild the engine after a partial cache match
+        if: steps.apple-core-cache.outputs.cache-hit != 'true' && steps.apple-core-arm64-fast.outputs.cache-hit != 'true'
+        run: touch core/crates/mfcore/src/lib.rs core/vendor/opus-decoder/src/lib.rs
       - uses: Swatinem/rust-cache@v2
         if: steps.apple-core-cache.outputs.cache-hit != 'true' && steps.apple-core-arm64-fast.outputs.cache-matched-key == ''
         with:
