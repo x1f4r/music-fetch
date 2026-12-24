@@ -73,8 +73,17 @@ Recording queries (modes `Auto` and `Recording`, and all `SystemAudio` sessions)
 - `Notice::RateLimited` when Shazam reports a cool-down; keep listening (paid providers
   and impression detection still work).
 - 30 s without a match → finish (see "Finishing").
+- `Auto` only: the detector takes some real hums for recorded music (CHAD: 7 % as
+  recorded, 23 % when 24 dB quieter, 80 % in noise at 10 dB SNR; steady riffs and whistles
+  without a breath too), and its verdict stands for the session. So unless everything heard
+  so far is clearly a recording (`ImpressionDetector::is_clear_recording`,
+  P(impression) ≤ 0.2), the progressive melody search (below) runs next to the recording
+  queries from 8 s on. Its answers are not shown. Once it is confident, or the phrase is
+  over (the auto-stop pauses below) and its answer is at least `Possible`, and no recognizer
+  call is running, the session turns into an impression.
 
-Impression rules (mode `Hum`, or `Auto` after the detector says impression):
+Impression rules (mode `Hum`, or `Auto` after the detector says impression or the melody
+search is confident):
 
 - `Notice::ImpressionDetected` once (Auto only). Stop issuing recording queries.
 - Progressive melody search (below) runs while the user hums.
@@ -85,7 +94,7 @@ Impression rules (mode `Hum`, or `Auto` after the detector says impression):
 - `Notice::KeepGoing` once, during a ≥ 1.5 s pause with 1–4 s voiced, and when capture
   ends with < 4 s voiced.
 
-Progressive melody search (impressions only):
+Progressive melody search (impressions, and `Auto` from 8 s on):
 
 - Every 2 s of captured audio (4 s in low-power mode), once ≥ 4 s are voiced, search the
   melody index with the streaming pitch frames so far (`hum::search_frames`: the
@@ -115,7 +124,10 @@ Finishing:
 - Impression (or Hum) with ≥ 4 s voiced → impression analysis (below) with the melody
   answer chosen as above, session kind becomes `Hum`.
 - Otherwise: if the last recording query is older than 4 s and there is ≥ 3 s of
-  audible audio, run one final query; then `NoMatch` with a reason:
+  audible audio, run one final query. `Auto` with ≥ 4 s voiced then searches the melody
+  before giving up, unless the input is clearly a recording: an answer that is at least
+  `Possible` turns the session into an impression (as above); a long shot does not, since
+  the input may be music or talk that nothing knows. Otherwise `NoMatch` with a reason:
   `CaptureSilent` (silent notice and no audible audio), `TooQuiet` (median RMS < −45
   dBFS), `TooShort` (< 3 s audible), `MostlySpeech` (speech-like frames > 60 %: voiced,
   low pitch stability, syllabic energy modulation 3–8 Hz), else `NotFound`.

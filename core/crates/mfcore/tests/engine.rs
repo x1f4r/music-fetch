@@ -289,16 +289,45 @@ fn music(seconds: f32, amplitude: f32) -> Vec<f32> {
     out
 }
 
+/// Pitches of the hummed tune in the test index, 400 ms each.
+const TUNE_HZ: [f32; 8] = [220.0, 246.9, 261.6, 293.7, 329.6, 293.7, 261.6, 246.9];
+
 /// A hummed melody: one voice with harmonics, mono at 16 kHz.
 fn hum(seconds: f32) -> Vec<f32> {
+    sing(TUNE_HZ, &[0.25, 0.1, 0.05], seconds)
+}
+
+/// A buzzing hum that never pauses for breath: the detector takes it for a recording,
+/// though not for certain (P(impression) about 0.65).
+fn buzzing_hum(notes: [f32; 8], seconds: f32) -> Vec<f32> {
+    sing(notes, &[0.1, 0.07, 0.06, 0.05, 0.045, 0.04, 0.035, 0.03, 0.025, 0.02], seconds)
+}
+
+/// The tune with bass, high tones and a beat: clearly a recording.
+fn accompanied_tune(seconds: f32) -> Vec<f32> {
+    let mut noise: u32 = 0x1234_5678;
+    let mut out = hum(seconds);
+    for (i, s) in out.iter_mut().enumerate() {
+        let t = i as f32 / 16_000.0;
+        let tone = |hz: f32| (2.0 * std::f32::consts::PI * hz * t).sin();
+        noise ^= noise << 13;
+        noise ^= noise >> 17;
+        noise ^= noise << 5;
+        let beat = (-18.0 * (t * 2.5).fract()).exp() * (noise as f32 / u32::MAX as f32 - 0.5) * 0.6;
+        *s = 0.6 * *s + 0.12 * tone(82.4) + 0.075 * tone(987.0) + 0.06 * tone(1_480.0) + beat;
+    }
+    out
+}
+
+/// `notes` for 400 ms each, over and over; `harmonics` are the amplitudes from the
+/// fundamental up.
+fn sing(notes: [f32; 8], harmonics: &[f32], seconds: f32) -> Vec<f32> {
     let rate = 16_000.0;
-    let notes = [220.0, 246.9, 261.6, 293.7, 329.6, 293.7, 261.6, 246.9];
     (0..(seconds * rate) as usize)
         .map(|i| {
             let t = i as f32 / rate;
-            let f = notes[(t * 2.5) as usize % notes.len()];
-            let phase = 2.0 * std::f32::consts::PI * f * t;
-            0.25 * (phase.sin() + 0.4 * (2.0 * phase).sin() + 0.2 * (3.0 * phase).sin())
+            let phase = 2.0 * std::f32::consts::PI * notes[(t * 2.5) as usize % notes.len()] * t;
+            harmonics.iter().enumerate().map(|(k, a)| a * ((k + 1) as f32 * phase).sin()).sum()
         })
         .collect()
 }
@@ -642,6 +671,70 @@ fn humming_uses_the_installed_encoder() {
     assert!(matches!(check_contract(&events), SessionEvent::Finished { outcome: Outcome::Candidates { .. } }));
     let finals = candidate_lists(&events, true);
     assert_eq!(finals[0][0].track.title, "Hummed Tune", "{finals:?}");
+}
+
+fn listen_in_auto(server: &Server, options: ListenOptions, audio: &[f32]) -> (Fixture, Vec<SessionEvent>, String) {
+    let fx = engine_with_hum_index(server);
+    let recorder = Arc::new(Recorder::default());
+    let session =
+        fx.engine.start_listening_with(CaptureSource::Microphone, ListenMode::Auto, options, recorder.clone()).unwrap();
+    feed(&session, audio, 16_000, 1);
+    session.finish();
+    let events = recorder.wait_terminal();
+    let id = session.id();
+    (fx, events, id)
+}
+
+#[test]
+fn a_hum_that_sounds_like_a_recording_is_still_found() {
+    let server = shazam_server(NO_MATCH_JSON);
+    let options = ListenOptions { auto_stop: true, live_candidates: true, ..ListenOptions::default() };
+    let (fx, events, id) = listen_in_auto(&server, options, &buzzing_hum(TUNE_HZ, 28.0));
+    assert!(matches!(check_contract(&events), SessionEvent::Finished { outcome: Outcome::Candidates { .. } }));
+    assert!(server.hits("/discovery/") >= 2, "still taken for a recording after 8 s");
+    assert_eq!(notices(&events).iter().filter(|n| **n == Notice::ImpressionDetected).count(), 1, "{events:?}");
+    let finals = candidate_lists(&events, true);
+    assert_eq!(finals[0][0].track.title, "Hummed Tune", "{finals:?}");
+    let seconds = recording_seconds(&fx, &id);
+    assert!(seconds < 16.0, "a clear melody ends the capture early: {seconds}");
+    assert_eq!(fx.engine.session(id).unwrap().unwrap().entry.kind, SessionKind::Hum);
+}
+
+#[test]
+fn a_short_hum_that_sounds_like_a_recording_is_searched_before_giving_up() {
+    let server = shazam_server(NO_MATCH_JSON);
+    // Over before the melody search joins in, and without auto-stop.
+    let options = ListenOptions { auto_stop: false, ..ListenOptions::default() };
+    let (_fx, events, _) = listen_in_auto(&server, options, &buzzing_hum(TUNE_HZ, 7.0));
+    assert!(matches!(check_contract(&events), SessionEvent::Finished { outcome: Outcome::Candidates { .. } }));
+    assert_eq!(candidate_lists(&events, true)[0][0].track.title, "Hummed Tune");
+}
+
+#[test]
+fn an_unknown_tune_that_sounds_like_a_recording_is_not_answered_with_a_long_shot() {
+    let server = shazam_server(NO_MATCH_JSON);
+    let options = ListenOptions { auto_stop: true, live_candidates: true, ..ListenOptions::default() };
+    // A clear tune that the index does not hold.
+    let tune = buzzing_hum([220.0, 329.6, 207.7, 311.1, 246.9, 174.6, 349.2, 196.0], 14.0);
+    let (_fx, events, _) = listen_in_auto(&server, options, &tune);
+    assert_eq!(
+        check_contract(&events),
+        SessionEvent::Finished { outcome: Outcome::NoMatch { reason: NoMatchReason::NotFound } }
+    );
+    assert!(candidate_lists(&events, false).is_empty() && candidate_lists(&events, true).is_empty());
+    assert!(!notices(&events).contains(&Notice::ImpressionDetected));
+}
+
+#[test]
+fn a_clear_recording_is_not_searched_as_a_melody() {
+    let server = shazam_server(NO_MATCH_JSON);
+    let options = ListenOptions { auto_stop: true, live_candidates: true, ..ListenOptions::default() };
+    let (_fx, events, _) = listen_in_auto(&server, options, &accompanied_tune(14.0));
+    assert_eq!(
+        check_contract(&events),
+        SessionEvent::Finished { outcome: Outcome::NoMatch { reason: NoMatchReason::NotFound } }
+    );
+    assert!(candidate_lists(&events, true).is_empty() && !notices(&events).contains(&Notice::ImpressionDetected));
 }
 
 #[test]

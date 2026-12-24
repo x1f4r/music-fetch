@@ -310,12 +310,29 @@ async fn melody_source(
     melody: MelodyInput,
     searcher: Option<MelodySearcher>,
 ) -> Answer {
-    let empty = || Answer::Melody { query: None, matches: Vec::new() };
+    match search_with(ctx, audio, melody, searcher).await {
+        Some(search) => Answer::Melody { query: Some(search.query), matches: search.matches },
+        None => Answer::Melody { query: None, matches: Vec::new() },
+    }
+}
+
+/// The melody search of a captured clip on the installed index (`None` without an
+/// index, or when the clip holds too little melody).
+pub(crate) async fn search_melody(ctx: &SessionCtx, audio: &[f32], melody: MelodyInput) -> Option<MelodySearch> {
+    search_with(ctx, audio, melody, MelodySearcher::installed(&ctx.engine)).await
+}
+
+async fn search_with(
+    ctx: &SessionCtx,
+    audio: &[f32],
+    melody: MelodyInput,
+    searcher: Option<MelodySearcher>,
+) -> Option<MelodySearch> {
     // Without an index the query is only needed to score lyric candidates, which
     // also need the index: nothing to do.
-    let Some(searcher) = searcher else { return empty() };
+    let searcher = searcher?;
     let frames = match melody {
-        MelodyInput::Searched(search) => return Answer::Melody { query: Some(search.query), matches: search.matches },
+        MelodyInput::Searched(search) => return Some(search),
         MelodyInput::Frames(frames) => frames,
         MelodyInput::Track => {
             let engine = ctx.engine.clone();
@@ -323,21 +340,17 @@ async fn melody_source(
             let analyzed = blocking("pitch tracking", move || {
                 engine.pitch_tracker().and_then(|tracker| tracker.analyze_detailed(&audio))
             })
-            .await;
+            .await?;
             match analyzed {
-                Some(Ok(analysis)) => analysis.frames,
-                Some(Err(e)) => {
+                Ok(analysis) => analysis.frames,
+                Err(e) => {
                     tracing::warn!("pitch tracking unavailable: {e}");
-                    return empty();
+                    return None;
                 }
-                None => return empty(),
             }
         }
     };
-    match blocking("melody search", move || searcher.search_frames(&frames)).await {
-        Some(Some(search)) => Answer::Melody { query: Some(search.query), matches: search.matches },
-        _ => empty(),
-    }
+    blocking("melody search", move || searcher.search_frames(&frames)).await?
 }
 
 async fn lyrics_source(ctx: &SessionCtx, speech: Arc<dyn SpeechToText>, audio: &[f32]) -> Answer {
