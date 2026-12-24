@@ -18,8 +18,8 @@ options:
 
 settings:
   base:
-    MARKETING_VERSION: 1.2.0
-    CURRENT_PROJECT_VERSION: 4
+    MARKETING_VERSION: 1.2.1
+    CURRENT_PROJECT_VERSION: 5
     # Universal: the engine's static library and the bundled runtime carry both.
     ARCHS: "arm64 x86_64"
   configs:
